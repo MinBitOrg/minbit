@@ -1,0 +1,1 @@
+{"ts":"2026-11-15T21:06:38+01:00","task":"site-explainer","session":"https://claude.ai/code/session_01HiwMvqTKoj1nW2KDKjKtkR","outcome":"blocked","summary":"Explainer site built on agent/site-explainer (site/, pages.yml, check-site.py). Blocked: session has no push access to MinBitOrg/minbit; maintainer pushes the branch and opens the PR with needs-human:release."}
