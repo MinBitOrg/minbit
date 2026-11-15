@@ -19,6 +19,7 @@ The same steps are meant to be reproducible elsewhere; host-specific parts are m
 
 1. Create the GitHub repository `MinBitOrg/minbit` (public) and push this tree.
 2. Settings → General: allow auto-merge, allow squash merge only, delete branches on merge.
+   Settings → Pages: source "GitHub Actions" (publishes [`site/`](../site/) via `pages.yml`).
 3. Apply the merge gate (admin): `gh api -X POST repos/MinBitOrg/minbit/rulesets --input .github/rulesets/main.json`.
    It requires a PR plus the `rust`, `state`, `portal`, `CodeRabbit` and `automerge-gate` checks
    ([docs/ci.md](../docs/ci.md)). Without it, the automerge
