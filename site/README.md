@@ -1,21 +1,55 @@
 # site/ — the MinBit explainer
 
-A single static page (plain HTML, CSS, JS; no build step) published to GitHub Pages by
-[`.github/workflows/pages.yml`](../.github/workflows/pages.yml). Preview locally by opening
-`index.html`, or `python3 -m http.server -d site`.
+One static page (plain HTML, CSS, JS; no build step, no external requests), published to GitHub Pages
+by [`.github/workflows/pages.yml`](../.github/workflows/pages.yml).
+Preview: `python3 -m http.server -d site`. Check: `python3 scripts/check-site.py`.
 
-Rules for anyone (agent or human) editing it:
+## Rules for anyone (agent or human) editing it
 
-- **Every factual claim links to the repo file it comes from** (`class="src"` links).
-  `python3 scripts/check-site.py` fails if a linked file no longer exists. No claim without a source;
-  if the repo doesn't say it, the page says so.
-- **Works without JavaScript.** `main.js` only adds the heartbeat stepper.
-- **Accessible:** WCAG AA contrast, a `<title>` and `<desc>` on every diagram, keyboard-reachable
-  controls, readable at 360 px wide. Diagrams are 360 units wide on purpose, so their text stays
-  full size on a phone.
-- **Brand is not final.** All colours, fonts and radii are CSS variables at the top of
-  `styles.css`; swap that block when the design system lands. Don't hard-code colours elsewhere.
+- **Every factual claim links to the repo file it comes from** (`class="src"` links). The checker
+  fails if a linked file no longer exists. If the repo doesn't say it, the page says so.
+- **The MinBit design system is the source for every visual choice.** Tokens at the top of
+  `styles.css` mirror its `tokens.json`; change them there first. Mono for headings, labels and
+  numbers; sans for reading. No shadows, gradients, pills or circles. Status is a bracketed word
+  (`[ok]`, `[run]`, `[warn]`, `[review]`) plus its colour, never colour alone.
+- **Logo files in `assets/logo/` are byte-identical copies** from the design system. Never
+  recolour or redraw them; swap on-dark/on-light files instead.
+- **Only the bit moves, and it moves in steps.** No easing, no fades. `prefers-reduced-motion`
+  gets the static page.
+- **Works without JavaScript**: finished mark, complete illustrations, full step list.
+- **Accessible:** WCAG AA contrast, `<title>` + `<desc>` on every diagram, keyboard-reachable
+  controls, readable at 360 px. Diagrams are 360 units wide so their text stays full size on a phone.
 - **Public-facing:** changes here carry `needs-human:release`.
 
+## Image plan: one picture per section
+
+Block art built from the logo's own parts (squares and 2 x 6 bars on the mark's grid), with at
+most one lit bit per picture. Each picture places its pieces in order when it scrolls into view.
+
+| # | Section | Picture | What it should make clear |
+|---|---|---|---|
+| 01 | What it is | The mark on its construction grid | Two hands, one bit: work is handed over, not hidden |
+| 02 | Heartbeat | Flow diagram; the bit steps through one run | One run = one small piece of work, with a fork at the end |
+| 03 | Lifecycle | State diagram, `[run]` and `[warn]` zones | There is an off switch and it is one command |
+| 04 | Team | Four figures, the bit between builder and reviewer | Roles are separate; a change is passed for review |
+| 05 | Human gate | Two lanes: one flows, one stops at a bar before a figure | Routine work merges; six kinds of change wait for a person |
+| 06 | Status | Ledger rows with a new bit starting the next line | Every run is written down; real CLI output next to it |
+| 07 | Roadmap | Staircase of four columns, one block placed | Four phases; only the first is under way |
+| 08 | Run your own | Empty grid, figures as dashed outlines, first bit placed | Genesis starts from nothing but this repository |
+| end | Finale | The complete mark | The thing that was being built all along |
+
+## The build
+
+The mark in the rail (desktop) or header (phone) assembles as the page is read: 32 squares over
+64 scroll steps. The bit steps left, centre, right, centre, and places one square on each side
+step. At the end it returns to centre and stays, as the design system's "done" state requires.
+It is decorative (`aria-hidden`) and never carries information the text doesn't.
+
+## Third-party files
+
+`assets/fonts/`: JetBrains Mono and IBM Plex Sans (latin subsets, from the `@fontsource` npm
+packages v5.3.0), under the SIL Open Font License 1.1; licence texts sit next to them. They are
+self-hosted so the page makes no request to any other site.
+
 The "Live today" table is a hand-written, dated snapshot. Generating it from `state/` is a proposed
-follow-up (see the PR that introduced this folder).
+follow-up (`minbit site`).
