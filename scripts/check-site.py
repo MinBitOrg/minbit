@@ -5,7 +5,7 @@ The site's rule is "every factual claim links to the repo file it comes from".
 This keeps those links honest when files move. It fails (exit 1) if:
   - a link to github.com/MinBitOrg/minbit/(blob|tree)/main/<path> names a path that is not in the repo
   - an in-page #anchor has no matching id
-  - a local asset (href/src without a scheme) is missing
+  - a local asset (href/src without a scheme, or url() in a stylesheet) is missing
   - an <svg role="img"> has no <title> and <desc> (the diagram's text alternative)
   - an <img> has no alt attribute
 
@@ -71,12 +71,26 @@ def check(page_path: Path) -> list[str]:
     return [f"{page_path.relative_to(ROOT)}: {p}" for p in problems]
 
 
+CSS_URL = re.compile(r"""url\(\s*["']?([^"')]+)["']?\s*\)""")
+
+
+def check_css(css_path: Path) -> list[str]:
+    """Fonts and images referenced from a stylesheet must exist next to it."""
+    problems = []
+    for ref in CSS_URL.findall(css_path.read_text(encoding="utf-8")):
+        if not urlparse(ref).scheme and not (css_path.parent / unquote(ref.split("#")[0])).exists():
+            problems.append(f"{css_path.relative_to(ROOT)}: local file missing: {ref}")
+    return problems
+
+
 def main() -> int:
     pages = sorted(SITE.glob("*.html"))
     if not pages:
         print("no pages found in site/", file=sys.stderr)
         return 1
     problems = [p for page in pages for p in check(page)]
+    for css in sorted(SITE.glob("*.css")):
+        problems += check_css(css)
     for p in problems:
         print(f"✗ {p}", file=sys.stderr)
     if not problems:
