@@ -174,6 +174,42 @@ fn pr_number(url: &str) -> &str {
         .unwrap_or(url)
 }
 
+/// Whether two PR URLs point at the same pull request (ignores a trailing slash and case).
+fn same_pr(a: &str, b: &str) -> bool {
+    a.trim_end_matches('/')
+        .eq_ignore_ascii_case(b.trim_end_matches('/'))
+}
+
+/// The fields of a GitHub REST pull-request object that [`State::reconcile`] needs. Extra fields
+/// are ignored, so the output of `gh api repos/{owner}/{repo}/pulls?state=all` parses as-is.
+#[derive(Debug, Clone, Deserialize)]
+pub struct PrInfo {
+    pub html_url: String,
+    /// `open` or `closed`.
+    pub state: String,
+    /// Set when the PR was merged.
+    #[serde(default)]
+    pub merged_at: Option<String>,
+}
+
+/// Parse PR objects from JSON: one array, or several arrays back to back (what
+/// `gh api --paginate` prints).
+pub fn parse_prs(json: &str) -> Result<Vec<PrInfo>> {
+    let mut prs = Vec::new();
+    for page in serde_json::Deserializer::from_str(json).into_iter::<Vec<PrInfo>>() {
+        prs.extend(page.context("parsing pull-request JSON (expected arrays of PR objects)")?);
+    }
+    Ok(prs)
+}
+
+/// One task status change made by [`State::reconcile`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reconciled {
+    pub task: String,
+    pub to: Status,
+    pub pr: String,
+}
+
 pub fn now() -> String {
     Local::now().to_rfc3339_opts(SecondsFormat::Secs, false)
 }
@@ -200,15 +236,16 @@ impl State {
         })
     }
 
+    /// Write `tasks.yaml`, then `workspace.yaml`. Tasks go first so a failed write can never leave
+    /// a lifecycle change (such as an until-done auto-stop) on disk without the task change that
+    /// caused it; the next `minbit next` simply re-derives the stop.
     pub fn save(&self) -> Result<()> {
-        fs::write(
-            self.dir.join("workspace.yaml"),
-            serde_yaml::to_string(&self.workspace)?,
-        )?;
-        fs::write(
-            self.dir.join("tasks.yaml"),
-            serde_yaml::to_string(&self.tasks)?,
-        )?;
+        let tasks_path = self.dir.join("tasks.yaml");
+        fs::write(&tasks_path, serde_yaml::to_string(&self.tasks)?)
+            .with_context(|| format!("writing {}", tasks_path.display()))?;
+        let ws_path = self.dir.join("workspace.yaml");
+        fs::write(&ws_path, serde_yaml::to_string(&self.workspace)?)
+            .with_context(|| format!("writing {}", ws_path.display()))?;
         Ok(())
     }
 
@@ -386,6 +423,39 @@ impl State {
         Ok(())
     }
 
+    /// Bring `in_review` tasks in line with their pull requests: merged → `done`; closed without
+    /// merging → back to `queued` (claim and PR link cleared). Open PRs, tasks without a PR link and
+    /// PRs missing from `prs` are left alone. Returns one change per task touched, in task order.
+    /// The caller is responsible for saving.
+    pub fn reconcile(&mut self, prs: &[PrInfo]) -> Vec<Reconciled> {
+        let mut changes = Vec::new();
+        for t in &mut self.tasks.tasks {
+            if t.status != Status::InReview {
+                continue;
+            }
+            let Some(url) = t.pr.clone() else { continue };
+            let Some(pr) = prs.iter().find(|p| same_pr(&p.html_url, &url)) else {
+                continue;
+            };
+            let to = if pr.merged_at.is_some() {
+                Status::Done
+            } else if pr.state == "closed" {
+                t.claimed_by = None;
+                t.pr = None;
+                Status::Queued
+            } else {
+                continue;
+            };
+            t.status = to;
+            changes.push(Reconciled {
+                task: t.id.clone(),
+                to,
+                pr: url,
+            });
+        }
+        changes
+    }
+
     pub fn set_mode(&mut self, mode: Mode, reason: Option<String>) {
         let lc = &mut self.workspace.lifecycle;
         lc.mode = mode;
@@ -393,6 +463,41 @@ impl State {
             lc.reason = reason;
         }
         lc.updated_at = now();
+    }
+
+    /// Whether the `until-done` goal is reached: the mode is `until-done` and every task in the
+    /// active milestone (or every task, when no milestone is set) is `done` or `cancelled`.
+    /// An empty scope never counts as complete, so a mistyped milestone cannot stop the workspace.
+    pub fn until_done_complete(&self) -> bool {
+        if self.workspace.lifecycle.mode != Mode::UntilDone {
+            return false;
+        }
+        let milestone = self.workspace.lifecycle.milestone.as_deref();
+        let mut scope = self
+            .tasks
+            .tasks
+            .iter()
+            .filter(|t| milestone.is_none() || t.milestone.as_deref() == milestone)
+            .peekable();
+        scope.peek().is_some()
+            && scope.all(|t| matches!(t.status, Status::Done | Status::Cancelled))
+    }
+
+    /// Stop the workspace if [`State::until_done_complete`] holds. Returns `true` when it stopped.
+    /// The caller is responsible for saving.
+    pub fn stop_if_until_done_complete(&mut self) -> bool {
+        if !self.until_done_complete() {
+            return false;
+        }
+        let what = match &self.workspace.lifecycle.milestone {
+            Some(m) => format!("milestone {m}"),
+            None => "all tasks".to_string(),
+        };
+        self.set_mode(
+            Mode::Stopped,
+            Some(format!("until-done: {what} complete (auto-stop)")),
+        );
+        true
     }
 
     pub fn ledger_path(&self) -> PathBuf {
@@ -617,6 +722,56 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
     }
 
     #[test]
+    fn reconcile_follows_pr_state() {
+        let (_tmp, mut s) = fixture();
+        let url = |n: u32| format!("https://github.com/o/r/pull/{n}");
+        s.claim("MB-001", "sess-1").unwrap();
+        s.set_status("MB-001", Status::InReview, Some(url(1)))
+            .unwrap();
+        s.set_status("MB-002", Status::InReview, Some(url(2)))
+            .unwrap();
+        s.tasks.tasks[1].claimed_by = Some("sess-2".into());
+        s.set_status("MB-003", Status::InReview, Some(url(3)))
+            .unwrap();
+        // `gh api --paginate` output: two arrays back to back, with extra fields.
+        let json = format!(
+            r#"[{{"number":1,"html_url":"{}/","state":"closed","merged_at":"2026-11-19T10:00:00Z"}},
+                {{"html_url":"{}","state":"closed","merged_at":null}}]
+               [{{"html_url":"{}","state":"open"}}]"#,
+            url(1),
+            url(2),
+            url(3)
+        );
+        let prs = parse_prs(&json).unwrap();
+        assert_eq!(prs.len(), 3);
+
+        let changes = s.reconcile(&prs);
+        assert_eq!(
+            changes,
+            vec![
+                Reconciled {
+                    task: "MB-001".into(),
+                    to: Status::Done,
+                    pr: url(1)
+                },
+                Reconciled {
+                    task: "MB-002".into(),
+                    to: Status::Queued,
+                    pr: url(2)
+                },
+            ]
+        );
+        let t = |id: &str| s.tasks.tasks.iter().find(|t| t.id == id).unwrap().clone();
+        assert_eq!(t("MB-001").pr, Some(url(1)), "merged keeps its PR link");
+        assert_eq!(t("MB-002").status, Status::Queued);
+        assert_eq!(t("MB-002").pr, None);
+        assert_eq!(t("MB-002").claimed_by, None);
+        assert_eq!(t("MB-003").status, Status::InReview, "open PR untouched");
+        assert!(s.reconcile(&prs).is_empty(), "idempotent");
+        assert!(parse_prs("{\"not\":\"an array\"}").is_err());
+    }
+
+    #[test]
     fn paused_workspace_refuses_claims() {
         let (_tmp, mut s) = fixture();
         s.set_mode(Mode::Paused, Some("trip".into()));
@@ -624,6 +779,58 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
         s.set_mode(Mode::UntilDone, None);
         s.claim("MB-001", "session-1").unwrap();
         assert!(s.claim("MB-001", "session-2").is_err(), "already claimed");
+    }
+
+    #[test]
+    fn until_done_stops_when_milestone_tasks_are_finished() {
+        let (_tmp, mut s) = fixture();
+        assert!(!s.stop_if_until_done_complete());
+        s.set_status("MB-001", Status::Done, None).unwrap();
+        assert!(!s.until_done_complete(), "MB-002 still queued");
+        s.set_status("MB-002", Status::Cancelled, None).unwrap();
+        // MB-003 is queued but outside milestone m1, so it does not count.
+        assert!(s.stop_if_until_done_complete());
+        assert_eq!(s.workspace.lifecycle.mode, Mode::Stopped);
+        assert_eq!(
+            s.workspace.lifecycle.reason.as_deref(),
+            Some("until-done: milestone m1 complete (auto-stop)")
+        );
+        assert!(s.claim("MB-003", "session-1").is_err());
+        assert!(!s.stop_if_until_done_complete(), "already stopped");
+    }
+
+    #[test]
+    fn until_done_without_milestone_needs_every_task() {
+        let (_tmp, mut s) = fixture();
+        s.workspace.lifecycle.milestone = None;
+        s.set_status("MB-001", Status::Done, None).unwrap();
+        s.set_status("MB-002", Status::Done, None).unwrap();
+        assert!(!s.until_done_complete(), "MB-003 still queued");
+        s.set_status("MB-003", Status::Done, None).unwrap();
+        assert!(s.stop_if_until_done_complete());
+        assert_eq!(
+            s.workspace.lifecycle.reason.as_deref(),
+            Some("until-done: all tasks complete (auto-stop)")
+        );
+    }
+
+    #[test]
+    fn until_done_never_stops_on_empty_scope_or_other_modes() {
+        let (_tmp, mut s) = fixture();
+        s.workspace.lifecycle.milestone = Some("typo".into());
+        assert!(!s.until_done_complete(), "no task in milestone typo");
+        s.workspace.lifecycle.milestone = Some("m1".into());
+        for id in ["MB-001", "MB-002"] {
+            s.set_status(id, Status::Done, None).unwrap();
+        }
+        s.set_mode(Mode::AlwaysOn, None);
+        assert!(
+            !s.stop_if_until_done_complete(),
+            "always-on never auto-stops"
+        );
+        s.set_mode(Mode::Paused, None);
+        assert!(!s.stop_if_until_done_complete(), "paused stays paused");
+        assert_eq!(s.workspace.lifecycle.mode, Mode::Paused);
     }
 
     #[test]
