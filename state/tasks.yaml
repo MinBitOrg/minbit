@@ -85,7 +85,7 @@ tasks:
 - id: MB-009
   title: 'Portal in monorepo: npm ci, lint and tests green; remove Lovable-specific bits'
   role: builder
-  status: in_review
+  status: done
   priority: 2
   milestone: mvp-genesis
   depends_on:
@@ -125,12 +125,13 @@ tasks:
 - id: MB-014
   title: 'Heartbeat effective queue: skip tasks that already have an open agent PR'
   role: builder
-  status: queued
+  status: in_progress
   priority: 2
   milestone: mvp-genesis
   depends_on:
   - MB-013
   labels: []
+  claimed_by: https://claude.ai/code/session_01HiwMvqqZXW7z89MXos4qYh
 - id: MB-015
   title: 'Ledger: one file per run so parallel PRs stop conflicting on the monthly jsonl'
   role: builder
