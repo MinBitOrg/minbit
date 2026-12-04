@@ -180,8 +180,9 @@ fn same_pr(a: &str, b: &str) -> bool {
         .eq_ignore_ascii_case(b.trim_end_matches('/'))
 }
 
-/// The fields of a GitHub REST pull-request object that [`State::reconcile`] needs. Extra fields
-/// are ignored, so the output of `gh api repos/{owner}/{repo}/pulls?state=all` parses as-is.
+/// The fields of a GitHub REST pull-request object that [`State::reconcile`] and
+/// [`State::next_task_with_prs`] need. Extra fields are ignored, so the output of
+/// `gh api repos/{owner}/{repo}/pulls?state=all` parses as-is.
 #[derive(Debug, Clone, Deserialize)]
 pub struct PrInfo {
     pub html_url: String,
@@ -190,6 +191,45 @@ pub struct PrInfo {
     /// Set when the PR was merged.
     #[serde(default)]
     pub merged_at: Option<String>,
+    /// The PR's source branch.
+    #[serde(default)]
+    pub head: Option<PrHead>,
+}
+
+/// The `head` object of a GitHub pull request (only the branch name is used).
+#[derive(Debug, Clone, Deserialize)]
+pub struct PrHead {
+    #[serde(rename = "ref")]
+    pub branch: String,
+}
+
+impl PrInfo {
+    /// Whether this is an open PR working on `task`: its branch is `agent/<task-id>` or
+    /// `agent/<task-id>-<slug>` (task id compared case-insensitively), or its URL is `task.pr`.
+    pub fn is_open_for(&self, task: &Task) -> bool {
+        if self.state != "open" {
+            return false;
+        }
+        if task
+            .pr
+            .as_deref()
+            .is_some_and(|u| same_pr(u, &self.html_url))
+        {
+            return true;
+        }
+        let Some(rest) = self
+            .head
+            .as_ref()
+            .and_then(|h| h.branch.strip_prefix("agent/"))
+        else {
+            return false;
+        };
+        let id = task.id.as_str();
+        rest.len() >= id.len()
+            && rest.is_char_boundary(id.len())
+            && rest[..id.len()].eq_ignore_ascii_case(id)
+            && matches!(rest[id.len()..].chars().next(), None | Some('-'))
+    }
 }
 
 /// Parse PR objects from JSON: one array, or several arrays back to back (what
@@ -375,6 +415,12 @@ impl State {
     /// The next task an agent should pick up: queued, dependencies done, in the active milestone
     /// (if one is set), lowest priority number first, then lowest id.
     pub fn next_task(&self) -> Option<&Task> {
+        self.next_task_with_prs(&[])
+    }
+
+    /// Like [`State::next_task`], but skips queued tasks that already have an open agent PR in
+    /// `prs` (see [`PrInfo::is_open_for`]), so two runs never work on the same task.
+    pub fn next_task_with_prs(&self, prs: &[PrInfo]) -> Option<&Task> {
         let status: HashMap<&str, Status> = self
             .tasks
             .tasks
@@ -395,6 +441,7 @@ impl State {
                     )
                 })
             })
+            .filter(|t| !prs.iter().any(|p| p.is_open_for(t)))
             .min_by(|a, b| a.priority.cmp(&b.priority).then_with(|| a.id.cmp(&b.id)))
     }
 
@@ -718,6 +765,43 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
         assert!(
             s.next_task().is_none(),
             "MB-003 is outside the active milestone"
+        );
+    }
+
+    #[test]
+    fn next_skips_tasks_with_an_open_agent_pr() {
+        let (_tmp, mut s) = fixture();
+        let pr = |n: u32, state: &str, branch: &str| {
+            format!(
+                r#"{{"html_url":"https://github.com/o/r/pull/{n}","state":"{state}","head":{{"ref":"{branch}","sha":"x"}}}}"#
+            )
+        };
+        // Closed PRs, prefix look-alikes and non-agent branches do not count.
+        let json = format!(
+            "[{},{},{},{}]",
+            pr(1, "closed", "agent/MB-001-old-try"),
+            pr(2, "open", "agent/MB-0011-other"),
+            pr(3, "open", "feature/MB-001-human"),
+            pr(4, "open", "agent/MB-001x"),
+        );
+        let prs = parse_prs(&json).unwrap();
+        assert_eq!(s.next_task_with_prs(&prs).unwrap().id, "MB-001");
+
+        // An open agent PR on the task's branch (any case) hides it.
+        for branch in ["agent/MB-001-skip-me", "agent/mb-001", "agent/MB-001"] {
+            let prs = parse_prs(&format!("[{}]", pr(5, "open", branch))).unwrap();
+            assert!(s.next_task_with_prs(&prs).is_none(), "{branch}");
+        }
+
+        // So does an open PR linked from the task, whatever its branch; PRs without head parse.
+        s.tasks.tasks[0].pr = Some("https://github.com/o/r/pull/6".into());
+        let prs =
+            parse_prs(r#"[{"html_url":"https://github.com/o/r/pull/6/","state":"open"}]"#).unwrap();
+        assert!(s.next_task_with_prs(&prs).is_none());
+        assert_eq!(
+            s.next_task().unwrap().id,
+            "MB-001",
+            "no PRs given: unchanged"
         );
     }
 
