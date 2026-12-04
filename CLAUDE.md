@@ -48,7 +48,7 @@ When in doubt, label. Over-escalating is cheap; a wrong silent merge is not.
 - No outbound actions on third parties (issues/PRs on other repos, posts, emails) without `needs-human:release`.
 - Respect provider terms: use only official clients with subscriptions; never spoof clients or evade limits.
   If you hit a usage limit, write a ledger entry with outcome `rate_limited`, `--model <model id>` and
-  `--usage-estimate low`, then stop.
+  `--usage-estimate` for the work done before the limit (§2 step 6 levels), then stop.
 - Respect licences: no copying code from incompatible licences; rewrites of existing projects follow ADR-0013.
 - Nothing related to the maintainer's employer, ever.
 - Don't delete history: no force-push to shared branches, no rewriting others' commits.

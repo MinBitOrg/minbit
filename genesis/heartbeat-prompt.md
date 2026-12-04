@@ -24,7 +24,8 @@ You are a MinBit heartbeat run. Work on repository `MinBitOrg/minbit`.
    open a PR with the `state/workspace.yaml` change, ledger `done` (task `lifecycle`), say in the
    digest that the heartbeat scheduled task can be disabled, then stop. Do not run the planner.
 4. Respect the budget in `state/workspace.yaml`. If you hit a usage limit: ledger `rate_limited`
-   (`--model <model id> --usage-estimate low`), stop.
+   (`--model <model id> --usage-estimate` for the work done before the limit, CLAUDE.md §2 step 6
+   levels), stop.
 5. If this is the first run after 08:00 Europe/Brussels today, update the pinned GitHub issue
    "MinBit digest" with: done since last digest · in progress · blocked · waiting for human (links) ·
    usage notes. Keep it readable on a phone. Start from `minbit digest --since <last digest time>`;
