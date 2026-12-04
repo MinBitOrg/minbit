@@ -6,7 +6,8 @@ start of every session. It overrides your defaults; the maintainer's explicit in
 ## 1. Orientation (every session, in this order)
 
 1. `cd core && cargo run -q -- status` — lifecycle mode and budget. If mode is `paused` or `stopped`,
-   **do nothing except** append a ledger entry with outcome `skipped` and end the session.
+   **do nothing except** append a ledger entry with outcome `skipped`, `--model <model id>` and
+   `--usage-estimate low`, then end the session.
 2. Read `state/workspace.yaml`, then the task you are given or `cargo run -q -- next`.
 3. Read your role file in `roles/` (the task's `role` field). Stay inside that role.
 4. Read the ADRs referenced by the task, if any.
@@ -46,7 +47,8 @@ When in doubt, label. Over-escalating is cheap; a wrong silent merge is not.
 - No secrets in the repo, logs, PR bodies or ledger. Use the environment's secret store.
 - No outbound actions on third parties (issues/PRs on other repos, posts, emails) without `needs-human:release`.
 - Respect provider terms: use only official clients with subscriptions; never spoof clients or evade limits.
-  If you hit a usage limit, write a ledger entry with outcome `rate_limited` and stop.
+  If you hit a usage limit, write a ledger entry with outcome `rate_limited`, `--model <model id>` and
+  `--usage-estimate low`, then stop.
 - Respect licences: no copying code from incompatible licences; rewrites of existing projects follow ADR-0013.
 - Nothing related to the maintainer's employer, ever.
 - Don't delete history: no force-push to shared branches, no rewriting others' commits.
