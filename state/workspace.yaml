@@ -2,9 +2,9 @@ version: 1
 name: minbit
 lifecycle:
   mode: until-done
-  milestone: mvp-genesis
-  reason: Genesis MVP; runs semi-autonomously during maintainer trip 22 Nov - 13 Dec 2026
-  updated_at: 2026-11-15T18:30:00+01:00
+  milestone: live
+  reason: mvp-genesis complete; maintainer chose to continue on milestone live (5 Dec 2026)
+  updated_at: 2026-12-05T17:30:00+01:00
 budget:
   plan: claude-pro
   heartbeat_interval_hours: 2
