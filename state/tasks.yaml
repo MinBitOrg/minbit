@@ -212,7 +212,7 @@ tasks:
   - MB-012
   labels: []
 - id: MB-024
-  title: 'CodeRabbit config (.coderabbit.yaml): skip reviews of state-only PRs (state/ledger, tasks.yaml) and drafts to save the free review quota'
+  title: 'CodeRabbit config (.coderabbit.yaml): skip reviews of state-only PRs and drafts to save quota; a skipped PR must still get a passing CodeRabbit status (required check)'
   role: builder
   status: queued
   priority: 2
@@ -246,3 +246,12 @@ tasks:
   milestone: live
   depends_on: []
   labels: []
+- id: MB-028
+  title: 'Automerge gate fails closed: an agent PR auto-merges only if CodeRabbit actually reviewed it or another AI review (Sourcery) succeeded; rate-limited alone is not enough'
+  role: builder
+  status: queued
+  priority: 1
+  milestone: live
+  depends_on: []
+  labels:
+  - needs-human:security
