@@ -286,6 +286,35 @@ pub fn now() -> String {
     Local::now().to_rfc3339_opts(SecondsFormat::Secs, false)
 }
 
+/// Replace `path` with `contents` atomically: write a temporary file in the same directory,
+/// flush it to disk, then rename it over `path`. Readers see either the old or the new file,
+/// never a partial one. On error the temporary file is removed and `path` is left untouched.
+pub fn write_atomic(path: &Path, contents: &[u8]) -> Result<()> {
+    let dir = path
+        .parent()
+        .filter(|d| !d.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let name = path
+        .file_name()
+        .with_context(|| format!("no file name in {}", path.display()))?
+        .to_string_lossy();
+    let tmp = dir.join(format!(".{name}.tmp-{}", std::process::id()));
+    let result = (|| -> Result<()> {
+        let mut file =
+            fs::File::create(&tmp).with_context(|| format!("creating {}", tmp.display()))?;
+        file.write_all(contents)
+            .with_context(|| format!("writing {}", tmp.display()))?;
+        file.sync_all()
+            .with_context(|| format!("syncing {}", tmp.display()))?;
+        fs::rename(&tmp, path)
+            .with_context(|| format!("renaming {} to {}", tmp.display(), path.display()))
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    result
+}
+
 impl State {
     pub fn load(dir: &Path) -> Result<Self> {
         let ws_path = dir.join("workspace.yaml");
@@ -311,13 +340,14 @@ impl State {
     /// Write `tasks.yaml`, then `workspace.yaml`. Tasks go first so a failed write can never leave
     /// a lifecycle change (such as an until-done auto-stop) on disk without the task change that
     /// caused it; the next `minbit next` simply re-derives the stop.
+    ///
+    /// Each file is written atomically (see [`write_atomic`]): a crash or full disk mid-write
+    /// leaves the previous version in place, never a truncated YAML file.
     pub fn save(&self) -> Result<()> {
         let tasks_path = self.dir.join("tasks.yaml");
-        fs::write(&tasks_path, serde_yaml::to_string(&self.tasks)?)
-            .with_context(|| format!("writing {}", tasks_path.display()))?;
+        write_atomic(&tasks_path, serde_yaml::to_string(&self.tasks)?.as_bytes())?;
         let ws_path = self.dir.join("workspace.yaml");
-        fs::write(&ws_path, serde_yaml::to_string(&self.workspace)?)
-            .with_context(|| format!("writing {}", ws_path.display()))?;
+        write_atomic(&ws_path, serde_yaml::to_string(&self.workspace)?.as_bytes())?;
         Ok(())
     }
 
@@ -1047,6 +1077,36 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
             again.tasks.tasks[0].claimed_by.as_deref(),
             Some("session-1")
         );
+    }
+
+    #[test]
+    fn write_atomic_replaces_file_and_leaves_no_temp() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("tasks.yaml");
+        fs::write(&path, "old").unwrap();
+        write_atomic(&path, b"new").unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "new");
+        let names: Vec<_> = fs::read_dir(tmp.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(names, vec![std::ffi::OsString::from("tasks.yaml")]);
+    }
+
+    #[test]
+    fn write_atomic_failure_keeps_old_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        // Target is a non-empty directory: the rename fails after the temp file was written.
+        let path = tmp.path().join("tasks.yaml");
+        fs::create_dir(&path).unwrap();
+        fs::write(path.join("keep"), "old").unwrap();
+        assert!(write_atomic(&path, b"new").is_err());
+        assert_eq!(fs::read_to_string(path.join("keep")).unwrap(), "old");
+        let names: Vec<_> = fs::read_dir(tmp.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(names.len(), 1, "temp file cleaned up: {names:?}");
     }
 
     #[test]
