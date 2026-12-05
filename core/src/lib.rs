@@ -670,6 +670,13 @@ impl State {
         for f in files {
             let content =
                 fs::read_to_string(&f).with_context(|| format!("reading {}", f.display()))?;
+            if f.extension().is_some_and(|x| x == "json") {
+                // Per-run file: one complete JSON document (compact or pretty-printed).
+                let e: LedgerEntry = serde_json::from_str(&content)
+                    .with_context(|| format!("{}: invalid ledger entry", f.display()))?;
+                entries.push(e);
+                continue;
+            }
             for (i, line) in content.lines().enumerate() {
                 if line.trim().is_empty() {
                     continue;
@@ -1388,7 +1395,12 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
         fs::write(dir.join("2027-01/20270101T000000Z-E.json"), line("E")).unwrap();
         fs::write(dir.join("2026-12/20261206T000000Z-C.json"), line("C")).unwrap();
         fs::write(dir.join("2026-12/20261205T000000Z-B.json"), line("B")).unwrap();
-        fs::write(dir.join("2026-12/20261206T000000Z-C-2.json"), line("D")).unwrap();
+        // Pretty-printed per-run files are valid JSON too and must parse.
+        let pretty = serde_json::to_string_pretty(
+            &serde_json::from_str::<serde_json::Value>(&line("D")).unwrap(),
+        )
+        .unwrap();
+        fs::write(dir.join("2026-12/20261206T000000Z-C-2.json"), pretty).unwrap();
         fs::write(dir.join("2026-12/README.md"), "ignored").unwrap();
         let tasks: Vec<String> = s
             .read_ledger()
