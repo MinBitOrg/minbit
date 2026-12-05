@@ -17,7 +17,9 @@ You are a MinBit heartbeat run. Work on repository `MinBitOrg/minbit`.
      `state/workspace.yaml` and follow the exit-4 procedure in step 3. Do not run the planner.
    - For open PRs from agents with failing CI or review comments: fix them (one PR per run, oldest first).
    - For PRs labeled `needs-human:*` with a maintainer comment: act on the comment.
-3. Otherwise run `minbit next`. If it returns a task, claim it and execute it with the role it names.
+3. Otherwise fetch the open PRs to a file and stop the run if that fails, then pick a task:
+   `gh api 'repos/MinBitOrg/minbit/pulls?state=open&per_page=100' --paginate > open-prs.json && minbit next --prs open-prs.json`
+   (skips tasks that already have an open agent PR; `next` refuses empty input). If it returns a task, claim it and execute it with the role it names.
    If it returns nothing (exit 3), run the **planner** role once: refine the next roadmap item into tasks
    (PR to `state/tasks.yaml`), then stop.
    If it exits 4, the `until-done` milestone is finished and `next` has set the mode to `stopped`:

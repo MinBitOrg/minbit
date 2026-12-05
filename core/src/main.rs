@@ -25,6 +25,10 @@ enum Cmd {
     Next {
         #[arg(long)]
         json: bool,
+        /// File with PR JSON ("-" for stdin), as for `reconcile`: skip tasks that already have an
+        /// open agent PR (branch `agent/<task-id>-…` or the task's linked PR)
+        #[arg(long)]
+        prs: Option<String>,
     },
     /// Claim a queued task for a session
     Claim {
@@ -146,6 +150,19 @@ impl From<OutcomeArg> for Outcome {
     }
 }
 
+/// Read PR JSON from a file, or from stdin when `src` is "-".
+fn read_input(src: &str) -> Result<String> {
+    if src == "-" {
+        let mut s = String::new();
+        std::io::stdin()
+            .read_to_string(&mut s)
+            .context("reading PR JSON from stdin")?;
+        Ok(s)
+    } else {
+        std::fs::read_to_string(src).with_context(|| format!("reading {src}"))
+    }
+}
+
 fn main() -> Result<()> {
     let cli = Cli::parse();
     let dir = match cli.state {
@@ -184,7 +201,18 @@ fn main() -> Result<()> {
                 println!("⚠ not accepting work");
             }
         }
-        Cmd::Next { json } => {
+        Cmd::Next { json, prs } => {
+            let prs = match prs {
+                Some(src) => {
+                    let json = read_input(&src)?;
+                    // Empty input usually means the PR fetch failed; an empty list is `[]`.
+                    if json.trim().is_empty() {
+                        bail!("--prs {src}: no PR JSON (did the PR fetch fail? an empty list is `[]`)");
+                    }
+                    parse_prs(&json)?
+                }
+                None => Vec::new(),
+            };
             if !state.workspace.lifecycle.mode.accepts_work() {
                 eprintln!(
                     "workspace is {:?}; no work to pick up",
@@ -200,7 +228,7 @@ fn main() -> Result<()> {
                 );
                 std::process::exit(4);
             }
-            match state.next_task() {
+            match state.next_task_with_prs(&prs) {
                 Some(t) if json => println!("{}", serde_json::to_string_pretty(t)?),
                 Some(t) => println!("{} [{}] p{} — {}", t.id, t.role, t.priority, t.title),
                 None => {
@@ -288,15 +316,7 @@ fn main() -> Result<()> {
             print!("{}", state.digest(&ledger, since));
         }
         Cmd::Reconcile { prs, dry_run } => {
-            let json = if prs == "-" {
-                let mut s = String::new();
-                std::io::stdin()
-                    .read_to_string(&mut s)
-                    .context("reading PR JSON from stdin")?;
-                s
-            } else {
-                std::fs::read_to_string(&prs).with_context(|| format!("reading {prs}"))?
-            };
+            let json = read_input(&prs)?;
             let changes = state.reconcile(&parse_prs(&json)?);
             for c in &changes {
                 println!("{} → {:?} ({})", c.task, c.to, c.pr);
