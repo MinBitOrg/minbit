@@ -10,7 +10,7 @@ Agents may only create `proposed` ADRs; the maintainer accepts them.
 | 0002 | Core language: Rust | accepted |
 | 0003 | Hosting: Phase A, Claude-native | accepted |
 | 0004 | Agent runtimes | accepted (Phase A) |
-| 0005 | Orchestration and durable state beyond Phase A | open (MB-011) |
+| 0005 | [Orchestration and durable state beyond Phase A](0005-orchestration-and-durable-state.md) | proposed (MB-011) |
 | 0006 | Repo topology and promotion | accepted (Phase A) |
 | 0007 | Isolation model | open |
 | 0008 | LLM access and cost control | accepted (Phase A) |
