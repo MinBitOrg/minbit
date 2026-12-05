@@ -212,7 +212,7 @@ tasks:
 - id: MB-021
   title: 'CodeRabbit Verify environment for the portal: setup/startup scripts in .coderabbit/verify/ and a published Verify environment'
   role: builder
-  status: in_progress
+  status: in_review
   priority: 2
   milestone: live
   depends_on:
@@ -220,6 +220,7 @@ tasks:
   labels:
   - needs-human:spend
   claimed_by: https://claude.ai/code/session_01HiwMvnxxSXPuzxE53YnVKf
+  pr: https://github.com/MinBitOrg/minbit/pull/38
 - id: MB-022
   title: 'Keep the Verify environment current: CI job runs .coderabbit/verify/setup.sh and startup.sh so script drift fails a PR'
   role: builder
