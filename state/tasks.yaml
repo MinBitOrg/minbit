@@ -138,7 +138,7 @@ tasks:
 - id: MB-015
   title: 'Ledger: one file per run so parallel PRs stop conflicting on the monthly jsonl'
   role: builder
-  status: in_progress
+  status: in_review
   priority: 2
   milestone: mvp-genesis
   depends_on:
@@ -146,6 +146,7 @@ tasks:
   labels:
   - needs-human:schema
   claimed_by: https://claude.ai/code/session_01HiwMvruiatXJ3ntkKeiHC1
+  pr: https://github.com/MinBitOrg/minbit/pull/34
 - id: MB-016
   title: 'State files: write tasks.yaml and workspace.yaml atomically (temp file, then rename)'
   role: builder
