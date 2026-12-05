@@ -108,13 +108,14 @@ tasks:
 - id: MB-011
   title: 'ADR-0005 proposal: orchestration and durable state beyond Phase A'
   role: planner
-  status: in_progress
+  status: in_review
   priority: 3
   milestone: mvp-genesis
   depends_on:
   - MB-008
   labels: []
   claimed_by: https://claude.ai/code/session_01HiwMvqWQ6tU8xNFEX6t3MB
+  pr: https://github.com/MinBitOrg/minbit/pull/35
 - id: MB-013
   title: 'Heartbeat reconcile: move in_review tasks to done when their PR merged, back to queued when closed unmerged'
   role: builder
