@@ -28,6 +28,21 @@ status with the same name posted by anything else does not satisfy it.
 `needs-human:*` label, and only if `main` requires `automerge-gate`. GitHub then merges once every
 check above is green. Labeled PRs wait for the maintainer (see [CLAUDE.md §3](../CLAUDE.md)).
 
+## CodeRabbit Verify (portal)
+
+CodeRabbit Verify installs, starts and tests the portal in its own sandbox. Its environment is
+defined by the scripts in [`.coderabbit/verify/`](../.coderabbit/verify/) (the repo copy is the
+source of truth; `settings.json` is generated from them for `coderabbit verify setup configure`):
+
+| File | Purpose |
+|---|---|
+| `setup.sh` | Node 22 if missing, `npm ci`, `npm run build` in `portal/` (idempotent) |
+| `startup.sh` | `vite preview` on `$PORT` (default 8080) in the background, waits for `<div id="root">` |
+| `startup-instructions.md` | URL, readiness check, routes; no accounts or secrets |
+
+Publishing the environment is a maintainer action (CodeRabbit sign-in). After changing a script,
+regenerate `settings.json` and re-publish. Not a required check.
+
 ## Changing CI
 
 Adding, renaming or removing a CI job means updating this table **and** the ruleset; a required
