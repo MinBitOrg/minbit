@@ -34,7 +34,7 @@ Changes carrying a `needs-human:*` label wait for the maintainer.
 
 ```bash
 cd core && cargo run -- status        # where is the workspace?
-cargo run -- next                     # what should an agent do now?
+cargo run -- next                     # what should an agent do now? (--prs - skips tasks with an open PR)
 cargo run -- pause --reason "trip"    # lifecycle: start | pause | resume | stop
 cargo run -- digest --since 2026-11-17T08:00:00+01:00  # Markdown digest (default: last 24h)
 ```

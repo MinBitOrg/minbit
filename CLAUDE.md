@@ -8,7 +8,8 @@ start of every session. It overrides your defaults; the maintainer's explicit in
 1. `cd core && cargo run -q -- status` — lifecycle mode and budget. If mode is `paused` or `stopped`,
    **do nothing except** append a ledger entry with outcome `skipped`, `--model <model id>` and
    `--usage-estimate low`, then end the session.
-2. Read `state/workspace.yaml`, then the task you are given or `cargo run -q -- next`.
+2. Read `state/workspace.yaml`, then the task you are given or `cargo run -q -- next --prs <open PR JSON>`
+   (see `genesis/heartbeat-prompt.md`; it skips tasks that already have an open agent PR).
 3. Read your role file in `roles/` (the task's `role` field). Stay inside that role.
 4. Read the ADRs referenced by the task, if any.
 
