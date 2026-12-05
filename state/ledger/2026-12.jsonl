@@ -1,0 +1,1 @@
+{"ts":"2026-12-04T17:22:17+01:00","task":"MB-014","session":"https://claude.ai/code/session_01HiwMvqqZXW7z89MXos4qYh","outcome":"pr_opened","summary":"next --prs skips tasks with an open agent PR (#31). Integrator: fixed #29 review. Shared blocker: automerge startup_failure since 14:37Z on #19 #27 #29 (#31 likely too).","pr":"https://github.com/MinBitOrg/minbit/pull/31"}
