@@ -140,7 +140,7 @@ tasks:
 - id: MB-015
   title: 'Ledger: one file per run so parallel PRs stop conflicting on the monthly jsonl'
   role: builder
-  status: in_review
+  status: done
   priority: 2
   milestone: mvp-genesis
   depends_on:
@@ -161,7 +161,7 @@ tasks:
 - id: MB-017
   title: Switch the portal CI job to npm test so CI and docs use one command
   role: builder
-  status: in_review
+  status: done
   priority: 3
   milestone: mvp-genesis
   depends_on:
