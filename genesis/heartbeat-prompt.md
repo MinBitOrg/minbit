@@ -22,8 +22,9 @@ default branch.
    - **Startup failure.** If a workflow run (typically `automerge.yml`) ended in `startup_failure`,
      **report it, never rerun it**: it failed before any job started, so a rerun cannot succeed.
      List it in the digest under *Blocked by a shared cause*, one line per cause (not per PR).
-   - **Conflict with main** (typically `state/tasks.yaml` or `state/ledger/*.jsonl`): rebase on main
-     and resolve state files mechanically — ledger: keep both lines in timestamp order; tasks.yaml:
+   - **Conflict with main** (typically `state/tasks.yaml`; ledger entries are one file per run, so
+     only an old PR still appending to `state/ledger/*.jsonl` conflicts there): rebase on main and
+     resolve state files mechanically — ledger: keep both lines in timestamp order; tasks.yaml:
      keep main's version and re-apply only this PR's own task change. Re-run checks locally, push.
    - **Stale gate.** If the only failing check is an outdated `decide` / `automerge-gate` run, rerun
      its failed jobs: `gh api -X POST repos/MinBitOrg/minbit/actions/runs/<run-id>/rerun-failed-jobs`.

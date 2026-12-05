@@ -60,7 +60,8 @@ jobs:
                       json.dump(obj, w)
           PY
           done
-          entries=("$out"/*.json)
+          # Per-run files (MB-015): state/ledger/YYYY-MM/*.json, one entry each.
+          entries=("$out"/*.json state/ledger/*/*.json)
           if [ ${#entries[@]} -gt 0 ]; then
             check-jsonschema --schemafile state/schema/ledger-entry.schema.json "${entries[@]}"
           fi
