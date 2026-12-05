@@ -1,0 +1,47 @@
+# First content of state/roadmap.yaml (ADR-0012). Phases after mvp-genesis are planned from the
+# kickoff decisions (maintainer, 2026-11-15); targets stay open until mvp-genesis is checked on 14 Dec.
+milestones:
+- id: mvp-genesis
+  project: minbit
+  title: Genesis MVP — heartbeat ships reviewed PRs on its own
+  phase: A
+  status: active
+  target: 2026-12-14
+  definition_of_done:
+  - CI green on main with required checks enforced
+  - Heartbeat runs unattended 22 Nov - 13 Dec 2026 with a daily digest
+  - Every task is in state/ and validated in CI, every run is derived from the ledger, and every decision has an ADR in docs/adr/
+- id: live
+  project: minbit
+  title: Live — the workspace runs continuously and shows its state
+  phase: A
+  status: planned
+  depends_on: [mvp-genesis]
+  definition_of_done:
+  - World model v0 in state/ (projects, roadmap, one file per task) and checked by minbit validate
+  - Parallel agent PRs no longer conflict on state files (one file per task and per run)
+  - Explainer site live on GitHub Pages, with live-status parts generated from state/ (minbit site)
+  - Usage tracked per run; the Pro-to-Max upgrade trigger is checked automatically
+  - Lifecycle modes always-on / until-done / pause / resume / stop all work and resume cleanly
+- id: multi-project
+  project: minbit
+  title: Multi-project — agents work on more than the workspace itself
+  phase: B
+  status: planned
+  depends_on: [live]
+  definition_of_done:
+  - Second project created and scheduled from the roadmap (DuckDB / data-lake product)
+  - On-demand test/demo environments generated as code (hosting option B), seeded by MinBit Portal
+  - Agent backend is vendor-neutral (ADR-0015); a non-Claude agent runs one task end to end
+  - OSS rewrite research has a licence policy (ADR-0013) and a first approved candidate
+- id: open-up
+  project: minbit
+  title: Open up — public launch and external contributors
+  phase: C
+  status: planned
+  depends_on: [multi-project]
+  definition_of_done:
+  - Contributor relicensing grant in place before the first external PR
+  - Name and mark cleared (reverse-image and TMview/EUIPO check)
+  - Release process with maintainer approval (needs-human:release) and a first tagged release
+  - Long-running hosting (option C) evaluated, including OpenClaw and Matrix/Signal notifications
