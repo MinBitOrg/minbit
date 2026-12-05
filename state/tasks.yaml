@@ -152,7 +152,7 @@ tasks:
 - id: MB-016
   title: 'State files: write tasks.yaml and workspace.yaml atomically (temp file, then rename)'
   role: builder
-  status: in_review
+  status: done
   priority: 3
   milestone: mvp-genesis
   depends_on:
@@ -210,4 +210,39 @@ tasks:
   milestone: live
   depends_on:
   - MB-012
+  labels: []
+- id: MB-024
+  title: 'CodeRabbit config (.coderabbit.yaml): skip reviews of state-only PRs (state/ledger, tasks.yaml) and drafts to save the free review quota'
+  role: builder
+  status: queued
+  priority: 2
+  milestone: live
+  depends_on: []
+  labels: []
+- id: MB-025
+  title: 'Digest: list PRs merged without any AI review (CodeRabbit rate-limited and no Sourcery/other review) under Usage notes'
+  role: builder
+  status: queued
+  priority: 2
+  milestone: live
+  depends_on: []
+  labels: []
+- id: MB-026
+  title: 'Claude review fallback: workflow runs claude-code-action review only when CodeRabbit is rate-limited (CLAUDE_CODE_OAUTH_TOKEN from the maintainer)'
+  role: builder
+  status: queued
+  priority: 3
+  milestone: live
+  depends_on:
+  - MB-025
+  labels:
+  - needs-human:security
+  - needs-human:spend
+- id: MB-027
+  title: 'Research: free AI PR reviewers for public repos (availability, limits, eligibility); docs/research note with a re-check date; propose any new one to connect'
+  role: researcher
+  status: queued
+  priority: 3
+  milestone: live
+  depends_on: []
   labels: []

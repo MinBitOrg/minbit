@@ -28,6 +28,16 @@ status with the same name posted by anything else does not satisfy it.
 `needs-human:*` label, and only if `main` requires `automerge-gate`. GitHub then merges once every
 check above is green. Labeled PRs wait for the maintainer (see [CLAUDE.md §3](../CLAUDE.md)).
 
+## AI reviewers
+
+| Reviewer | Plan | Role |
+|---|---|---|
+| CodeRabbit | free OSS (about 1 PR review per hour at our star count; every push counts) | required check `CodeRabbit`. A rate-limited review **passes** the check, so the PR is not reviewed |
+| Sourcery | free Open Source plan (public repos; 250k diff characters per developer per 7 days) | advisory second reviewer, not a required check |
+
+Both are advisory for correctness (CLAUDE.md precedence: maintainer > ADRs/CLAUDE.md > CI > MinBit
+reviewer > AI reviewers). Backup and monitoring work: MB-024 to MB-027 in `state/tasks.yaml`.
+
 ## Changing CI
 
 Adding, renaming or removing a CI job means updating this table **and** the ruleset; a required
