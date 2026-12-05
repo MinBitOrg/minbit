@@ -303,9 +303,14 @@ pub fn write_atomic(path: &Path, contents: &[u8]) -> Result<()> {
         let mut file =
             fs::File::create(&tmp).with_context(|| format!("creating {}", tmp.display()))?;
         // Keep the target's permissions: a plain rename would apply the default mode instead.
-        if let Ok(meta) = fs::metadata(path) {
-            file.set_permissions(meta.permissions())
-                .with_context(|| format!("setting permissions on {}", tmp.display()))?;
+        match fs::metadata(path) {
+            Ok(meta) => file
+                .set_permissions(meta.permissions())
+                .with_context(|| format!("setting permissions on {}", tmp.display()))?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => {
+                return Err(e).with_context(|| format!("reading metadata of {}", path.display()))
+            }
         }
         file.write_all(contents)
             .with_context(|| format!("writing {}", tmp.display()))?;
