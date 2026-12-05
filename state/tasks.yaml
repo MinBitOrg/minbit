@@ -54,7 +54,7 @@ tasks:
 - id: MB-006
   title: 'Experiment: can a Claude Code cloud session run codex exec with a ChatGPT Go login? (report only)'
   role: researcher
-  status: in_review
+  status: done
   priority: 3
   milestone: mvp-genesis
   depends_on: []
@@ -65,7 +65,7 @@ tasks:
 - id: MB-007
   title: 'Run ledger: add model + usage-estimate fields and a weekly usage summary'
   role: builder
-  status: in_review
+  status: done
   priority: 2
   milestone: mvp-genesis
   depends_on:
@@ -127,7 +127,7 @@ tasks:
 - id: MB-014
   title: 'Heartbeat effective queue: skip tasks that already have an open agent PR'
   role: builder
-  status: in_review
+  status: done
   priority: 2
   milestone: mvp-genesis
   depends_on:
@@ -166,7 +166,7 @@ tasks:
 - id: MB-012
   title: 'World model v0: entity model for projects, roadmap, decisions, runs (doc + schema proposal)'
   role: planner
-  status: in_review
+  status: done
   priority: 3
   milestone: mvp-genesis
   depends_on: []
@@ -184,3 +184,20 @@ tasks:
   - MB-012
   labels:
   - needs-human:schema
+- id: MB-019
+  title: 'Heartbeat: move the integrator steps into genesis/heartbeat-prompt.md and handle a stalled gate (all checks green but blocked → update the PR branch) and a startup_failure (report, never rerun)'
+  role: builder
+  status: queued
+  priority: 1
+  milestone: mvp-genesis
+  depends_on: []
+  labels: []
+- id: MB-020
+  title: 'Proposal: a product role that suggests new roadmap items (features, small services) for maintainer approval; ADR draft only, no code'
+  role: planner
+  status: queued
+  priority: 2
+  milestone: live
+  depends_on:
+  - MB-012
+  labels: []
