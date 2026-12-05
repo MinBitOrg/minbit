@@ -37,11 +37,13 @@ source of truth; `settings.json` is generated from them for `coderabbit verify s
 | File | Purpose |
 |---|---|
 | `setup.sh` | Node 22 if missing, `npm ci`, `npm run build` in `portal/` (idempotent) |
-| `startup.sh` | `vite preview` on `$PORT` (default 8080) in the background, waits for `<div id="root">` |
+| `startup.sh` | `vite preview` on `$PORT` (default 8080) in the background; waits (max 60 s) for the portal page; refuses a port held by another service |
+| `gen-settings.py` | regenerates `settings.json` from the three files; `--check` fails on drift |
 | `startup-instructions.md` | URL, readiness check, routes; no accounts or secrets |
 
 Publishing the environment is a maintainer action (CodeRabbit sign-in). After changing a script,
-regenerate `settings.json` and re-publish. Not a required check.
+regenerate `settings.json` (`python3 .coderabbit/verify/gen-settings.py`; `--check` reports drift)
+and re-publish (task MB-023). Not a required check.
 
 ## Changing CI
 

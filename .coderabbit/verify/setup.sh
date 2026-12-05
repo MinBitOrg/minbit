@@ -16,7 +16,11 @@ if need_node; then
   if command -v apt-get >/dev/null 2>&1; then
     $SUDO apt-get update -y
     $SUDO apt-get install -y ca-certificates curl gnupg
-    curl -fsSL "https://deb.nodesource.com/setup_${NODE_MAJOR}.x" | $SUDO -E bash -
+    if [ -n "$SUDO" ]; then
+      curl -fsSL "https://deb.nodesource.com/setup_${NODE_MAJOR}.x" | sudo -E bash -
+    else
+      curl -fsSL "https://deb.nodesource.com/setup_${NODE_MAJOR}.x" | bash -
+    fi
     $SUDO apt-get install -y nodejs
   else
     echo "Node.js ${NODE_MAJOR}+ is required and apt-get is not available" >&2

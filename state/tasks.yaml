@@ -210,7 +210,7 @@ tasks:
   - MB-012
   labels: []
 - id: MB-021
-  title: 'CodeRabbit Verify environment for the portal: setup/startup scripts in .coderabbit/verify/ and a published Verify environment'
+  title: 'CodeRabbit Verify scripts for the portal (setup/startup/instructions + settings.json) in .coderabbit/verify/; publishing is MB-023'
   role: builder
   status: in_review
   priority: 2
@@ -222,7 +222,7 @@ tasks:
   claimed_by: https://claude.ai/code/session_01HiwMvnxxSXPuzxE53YnVKf
   pr: https://github.com/MinBitOrg/minbit/pull/38
 - id: MB-022
-  title: 'Keep the Verify environment current: CI job runs .coderabbit/verify/setup.sh and startup.sh so script drift fails a PR'
+  title: 'Keep Verify scripts current: CI job runs .coderabbit/verify/setup.sh + startup.sh and gen-settings.py --check (no published environment needed)'
   role: builder
   status: queued
   priority: 3
@@ -230,3 +230,13 @@ tasks:
   depends_on:
   - MB-021
   labels: []
+- id: MB-023
+  title: 'Publish the CodeRabbit Verify environment from .coderabbit/verify/settings.json (maintainer: CodeRabbit sign-in; see docs/ci.md)'
+  role: builder
+  status: blocked
+  priority: 2
+  milestone: live
+  depends_on:
+  - MB-021
+  labels:
+  - needs-human:spend
