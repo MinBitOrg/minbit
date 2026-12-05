@@ -6,7 +6,8 @@ start of every session. It overrides your defaults; the maintainer's explicit in
 ## 1. Orientation (every session, in this order)
 
 1. `cd core && cargo run -q -- status` — lifecycle mode and budget. If mode is `paused` or `stopped`,
-   **do nothing except** append a ledger entry with outcome `skipped` and end the session.
+   **do nothing except** append a ledger entry with outcome `skipped`, `--model <model id>` and
+   `--usage-estimate low`, then end the session.
 2. Read `state/workspace.yaml`, then the task you are given or `cargo run -q -- next --prs <open PR JSON>`
    (see `genesis/heartbeat-prompt.md`; it skips tasks that already have an open agent PR).
 3. Read your role file in `roles/` (the task's `role` field). Stay inside that role.
@@ -20,8 +21,9 @@ start of every session. It overrides your defaults; the maintainer's explicit in
 4. **Verify** locally: `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test` in `core/`;
    `npm ci && npm run lint && npm test && npm run build` in `portal/` when you touched it. Required checks: [docs/ci.md](docs/ci.md).
 5. **PR** using the template; link the task id; fill the escalation checklist honestly.
-6. **Record**: `cargo run -q -- ledger --task <id> --outcome <pr_opened|done|failed|blocked> --summary "<one line>"`
-   and commit the ledger update on the same branch.
+6. **Record**: `cargo run -q -- ledger --task <id> --outcome <pr_opened|done|failed|blocked> --summary "<one line>"
+   --model <model id> --usage-estimate <low|medium|high>` (low = orientation/skip, medium = normal task,
+   high = long run), and commit the ledger update on the same branch. Weekly view: `cargo run -q -- usage`.
 7. **Stop** when the task is done or you are blocked. Never start a second task in the same session
    unless the heartbeat prompt says so.
 
@@ -46,7 +48,8 @@ When in doubt, label. Over-escalating is cheap; a wrong silent merge is not.
 - No secrets in the repo, logs, PR bodies or ledger. Use the environment's secret store.
 - No outbound actions on third parties (issues/PRs on other repos, posts, emails) without `needs-human:release`.
 - Respect provider terms: use only official clients with subscriptions; never spoof clients or evade limits.
-  If you hit a usage limit, write a ledger entry with outcome `rate_limited` and stop.
+  If you hit a usage limit, write a ledger entry with outcome `rate_limited`, `--model <model id>` and
+  `--usage-estimate` for the work done before the limit (§2 step 6 levels), then stop.
 - Respect licences: no copying code from incompatible licences; rewrites of existing projects follow ADR-0013.
 - Nothing related to the maintainer's employer, ever.
 - Don't delete history: no force-push to shared branches, no rewriting others' commits.
