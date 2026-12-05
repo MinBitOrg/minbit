@@ -203,7 +203,14 @@ fn main() -> Result<()> {
         }
         Cmd::Next { json, prs } => {
             let prs = match prs {
-                Some(src) => parse_prs(&read_input(&src)?)?,
+                Some(src) => {
+                    let json = read_input(&src)?;
+                    // Empty input usually means the PR fetch failed; an empty list is `[]`.
+                    if json.trim().is_empty() {
+                        bail!("--prs {src}: no PR JSON (did the PR fetch fail? an empty list is `[]`)");
+                    }
+                    parse_prs(&json)?
+                }
                 None => Vec::new(),
             };
             if !state.workspace.lifecycle.mode.accepts_work() {
