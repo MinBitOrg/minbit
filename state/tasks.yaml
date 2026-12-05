@@ -217,7 +217,8 @@ tasks:
   status: queued
   priority: 2
   milestone: live
-  depends_on: []
+  depends_on:
+  - MB-028
   labels: []
 - id: MB-025
   title: 'Digest: list PRs merged without any AI review (CodeRabbit rate-limited and no Sourcery/other review) under Usage notes'
