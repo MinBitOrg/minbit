@@ -187,11 +187,13 @@ tasks:
 - id: MB-019
   title: 'Heartbeat: move the integrator steps into genesis/heartbeat-prompt.md and handle a stalled gate (all checks green but blocked → update the PR branch) and a startup_failure (report, never rerun)'
   role: builder
-  status: queued
+  status: in_review
   priority: 1
   milestone: mvp-genesis
   depends_on: []
   labels: []
+  claimed_by: https://claude.ai/code/session_01HiwMvqsPAz3KE1X9Q7DcCm
+  pr: https://github.com/MinBitOrg/minbit/pull/33
 - id: MB-020
   title: 'Proposal: a product role that suggests new roadmap items (features, small services) for maintainer approval; ADR draft only, no code'
   role: planner
