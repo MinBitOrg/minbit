@@ -24,7 +24,7 @@ portal_answers() {
   grep -q '<div id="root">' <<<"$body" && grep -q '<title>MinBit Portal' <<<"$body"
 }
 
-if portal_answers; then
+if portal_answers && [ "$SECONDS" -lt "$DEADLINE" ]; then
   echo "portal already serving on $URL"
   exit 0
 fi
@@ -36,12 +36,19 @@ if curl -s -o /dev/null --connect-timeout "$t" --max-time "$t" "$URL" 2>/dev/nul
 fi
 
 cd portal
-[ -f dist/index.html ] || npm run build
+if [ ! -f dist/index.html ]; then
+  echo "portal/dist is missing: run .coderabbit/verify/setup.sh first (startup does not build)" >&2
+  exit 1
+fi
+if [ "$(remaining)" -le 0 ]; then
+  echo "startup deadline (${DEADLINE_SECONDS}s) passed before the server could start" >&2
+  exit 1
+fi
 nohup npx --no-install vite preview --host 0.0.0.0 --port "$PORT" --strictPort >"$LOG" 2>&1 &
 echo $! > /tmp/minbit-portal.pid
 
 while [ "$(remaining)" -gt 0 ]; do
-  if portal_answers && [ "$SECONDS" -le "$DEADLINE" ]; then
+  if portal_answers && [ "$SECONDS" -lt "$DEADLINE" ]; then
     echo "portal ready on $URL (pid $(cat /tmp/minbit-portal.pid))"
     exit 0
   fi

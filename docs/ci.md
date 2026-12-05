@@ -37,7 +37,7 @@ source of truth; `settings.json` is generated from them for `coderabbit verify s
 | File | Purpose |
 |---|---|
 | `setup.sh` | Node 22 if missing, `npm ci`, `npm run build` in `portal/` (idempotent) |
-| `startup.sh` | `vite preview` on `$PORT` (default 8080) in the background; waits (max 60 s) for the portal page; refuses a port held by another service |
+| `startup.sh` | `vite preview` of the build on `$PORT` (default 8080) in the background; waits (max 60 s) for the portal page; refuses a port held by another service; never builds |
 | `gen-settings.py` | regenerates `settings.json` from the three files; `--check` fails on drift |
 | `startup-instructions.md` | URL, readiness check, routes; no accounts or secrets |
 
