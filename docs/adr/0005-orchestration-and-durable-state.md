@@ -78,7 +78,15 @@ and rebuilt from the repo.
      (fast-forward only) before `expires_at`, extending it by one TTL. TTL proposal: 2 heartbeat
      intervals (4 h), well above a normal session.
    - **Fence.** Before opening its PR, the worker re-reads `lease/<task-id>` and proceeds only if
-     the `holder` is still itself; otherwise it stops and records `lease_lost`.
+     the `holder` is still itself **and** the lease is unexpired with at least 30 min left
+     (renewing first if needed); otherwise it stops and records `lease_lost`. This check is only an
+     early exit: a worker can still stall between the check and the PR.
+   - **Accept (the real fence).** A result is accepted at **merge**, not at PR open. The PR body
+     carries the lease commit SHA; the automerge gate merges only if `lease/<task-id>` still points
+     at that commit's descendant with the same `holder` and is unexpired. A PR whose lease changed
+     hands or expired is never merged; `reconcile` closes it and records `lease_lost`. Because only
+     one holder can own the ref at a time and the gate checks at merge, two results for one task
+     can never both land.
    - **Expire.** `reconcile` deletes an expired lease ref whose task has no open PR, returns the
      task to `queued` and records `lease_expired`. The PR opening (or merge) releases the lease.
 3. **Phase B: a worker contract, not a platform.** Any runtime (Claude session, Codex CLI,
