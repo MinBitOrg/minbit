@@ -159,13 +159,14 @@ tasks:
 - id: MB-017
   title: Switch the portal CI job to npm test so CI and docs use one command
   role: builder
-  status: in_progress
+  status: in_review
   priority: 3
   milestone: mvp-genesis
   depends_on:
   - MB-001
   labels: []
   claimed_by: https://claude.ai/code/session_01HiwMvnYEQBGM14zieQdynu
+  pr: https://github.com/MinBitOrg/minbit/pull/37
 - id: MB-012
   title: 'World model v0: entity model for projects, roadmap, decisions, runs (doc + schema proposal)'
   role: planner
