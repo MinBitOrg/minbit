@@ -29,7 +29,7 @@ loadable by the Rust core without new dependencies.
 |---|---|---|
 | Mutable records | YAML, one file per collection | workspace, projects, roadmap |
 | Tasks | YAML, **one file per task** (`state/tasks/MB-NNN.yaml`) | tasks |
-| Append-only events | JSONL, one file per month | ledger (runs) |
+| Append-only events | JSON, **one file per run** (`state/ledger/YYYY-MM/<ts>-<task>.json`, MB-015); monthly JSONL is legacy, read-only | ledger (runs) |
 | Prose decisions | Markdown with a status line | ADRs |
 
 ### Entities and identifiers
@@ -47,7 +47,7 @@ Workspace 1─* Project 1─* Milestone 1─* Task *─* Decision (ADR)
 | Task | `MB-NNN` | `state/tasks/MB-NNN.yaml` (replaces `state/tasks.yaml`) | + optional `project`, `adrs` |
 | Decision | `ADR-NNNN` | `docs/adr/NNNN-*.md` | status parsed from the `**Status:**` line |
 | Run | session id | derived from ledger | no file in v0 |
-| LedgerEntry | (ts, session) | `state/ledger/*.jsonl` | unchanged in v0 (MB-007 extends it) |
+| LedgerEntry | (ts, session) | `state/ledger/YYYY-MM/*.json` (one file per run, MB-015; legacy `*.jsonl`) | unchanged in v0 (MB-007 extends it) |
 
 ### Rules
 

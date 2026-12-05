@@ -5,7 +5,7 @@
 //! and change it.
 
 use anyhow::{bail, Context, Result};
-use chrono::{DateTime, FixedOffset, Local, SecondsFormat};
+use chrono::{DateTime, FixedOffset, Local, SecondsFormat, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::{self, OpenOptions};
@@ -579,20 +579,60 @@ impl State {
         true
     }
 
-    pub fn ledger_path(&self) -> PathBuf {
-        let month = Local::now().format("%Y-%m").to_string();
-        self.dir.join("ledger").join(format!("{month}.jsonl"))
+    /// Base path (without the `-N` collision suffix and `.json` extension) of the per-run file
+    /// for `entry`: `ledger/YYYY-MM/YYYYMMDDTHHMMSSZ-<task>`, all in UTC from the entry's `ts`.
+    /// One file per run means parallel PRs add different files and never conflict.
+    pub fn ledger_base_path(&self, entry: &LedgerEntry) -> Result<PathBuf> {
+        let ts = DateTime::parse_from_rfc3339(&entry.ts)
+            .with_context(|| format!("ledger ts {:?} is not RFC 3339", entry.ts))?
+            .with_timezone(&Utc);
+        let task: String = entry
+            .task
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        Ok(self
+            .dir
+            .join("ledger")
+            .join(ts.format("%Y-%m").to_string())
+            .join(format!("{}-{task}", ts.format("%Y%m%dT%H%M%SZ"))))
     }
 
+    /// Write `entry` to its own new file (see [`State::ledger_base_path`]); never overwrites.
+    /// If a file with the same name exists, a `-2`, `-3`, ... suffix is added.
     pub fn append_ledger(&self, entry: &LedgerEntry) -> Result<PathBuf> {
-        let path = self.ledger_path();
-        fs::create_dir_all(path.parent().unwrap())?;
-        let mut f = OpenOptions::new().create(true).append(true).open(&path)?;
-        writeln!(f, "{}", serde_json::to_string(entry)?)?;
-        Ok(path)
+        let base = self.ledger_base_path(entry)?;
+        let parent = base.parent().context("ledger path has no parent")?;
+        fs::create_dir_all(parent).with_context(|| format!("creating {}", parent.display()))?;
+        let json = serde_json::to_string(entry)?;
+        for n in 1..=100 {
+            let mut name = base.as_os_str().to_owned();
+            if n > 1 {
+                name.push(format!("-{n}"));
+            }
+            name.push(".json");
+            let path = PathBuf::from(name);
+            match OpenOptions::new().write(true).create_new(true).open(&path) {
+                Ok(mut f) => {
+                    writeln!(f, "{json}").with_context(|| format!("writing {}", path.display()))?;
+                    return Ok(path);
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(e).with_context(|| format!("creating {}", path.display())),
+            }
+        }
+        bail!("too many ledger files named {}*", base.display())
     }
 
-    /// Read every ledger entry under `ledger/*.jsonl`, oldest file first, in file order.
+    /// Read every ledger entry: first the legacy monthly files `ledger/*.jsonl` (frozen since
+    /// MB-015; oldest first, in line order), then the per-run files `ledger/YYYY-MM/*.json`
+    /// (months and file names sorted, which is chronological).
     pub fn read_ledger(&self) -> Result<Vec<LedgerEntry>> {
         let dir = self.dir.join("ledger");
         let read = match fs::read_dir(&dir) {
@@ -602,18 +642,41 @@ impl State {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
             Err(e) => return Err(e).with_context(|| format!("reading {}", dir.display())),
         };
-        let mut files: Vec<PathBuf> = read
-            .map(|e| e.map(|e| e.path()))
-            .collect::<std::io::Result<Vec<_>>>()
-            .with_context(|| format!("listing {}", dir.display()))?
-            .into_iter()
-            .filter(|p| p.extension().is_some_and(|x| x == "jsonl"))
+        let list = |d: &Path, r: fs::ReadDir| -> Result<Vec<PathBuf>> {
+            let mut v = r
+                .map(|e| e.map(|e| e.path()))
+                .collect::<std::io::Result<Vec<_>>>()
+                .with_context(|| format!("listing {}", d.display()))?;
+            v.sort();
+            Ok(v)
+        };
+        let top = list(&dir, read)?;
+        let mut files: Vec<PathBuf> = top
+            .iter()
+            .filter(|p| p.is_file() && p.extension().is_some_and(|x| x == "jsonl"))
+            .cloned()
             .collect();
-        files.sort();
+        for month in top.iter().filter(|p| p.is_dir()) {
+            let r = fs::read_dir(month).with_context(|| format!("reading {}", month.display()))?;
+            let mut runs: Vec<PathBuf> = list(month, r)?
+                .into_iter()
+                .filter(|p| p.is_file() && p.extension().is_some_and(|x| x == "json"))
+                .collect();
+            // Sort by stem so `<base>.json` comes before its collision files `<base>-2.json`.
+            runs.sort_by(|a, b| a.file_stem().cmp(&b.file_stem()));
+            files.extend(runs);
+        }
         let mut entries = Vec::new();
         for f in files {
             let content =
                 fs::read_to_string(&f).with_context(|| format!("reading {}", f.display()))?;
+            if f.extension().is_some_and(|x| x == "json") {
+                // Per-run file: one complete JSON document (compact or pretty-printed).
+                let e: LedgerEntry = serde_json::from_str(&content)
+                    .with_context(|| format!("{}: invalid ledger entry", f.display()))?;
+                entries.push(e);
+                continue;
+            }
             for (i, line) in content.lines().enumerate() {
                 if line.trim().is_empty() {
                     continue;
@@ -1103,10 +1166,10 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
     }
 
     #[test]
-    fn ledger_appends_json_lines() {
+    fn ledger_writes_one_file_per_run() {
         let (_tmp, s) = fixture();
         let entry = LedgerEntry {
-            ts: now(),
+            ts: "2026-12-05T09:30:05+01:00".into(),
             task: "MB-001".into(),
             session: None,
             outcome: Outcome::PrOpened,
@@ -1116,9 +1179,21 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
             usage_estimate: Some(UsageEstimate::Medium),
         };
         let path = s.append_ledger(&entry).unwrap();
-        s.append_ledger(&entry).unwrap();
+        let ledger = s.dir.join("ledger");
+        assert_eq!(
+            path,
+            ledger.join("2026-12").join("20261205T083005Z-MB-001.json")
+        );
+        // Same second, same task: a new file, never an overwrite or an append.
+        let second = s.append_ledger(&entry).unwrap();
+        assert_eq!(
+            second,
+            ledger
+                .join("2026-12")
+                .join("20261205T083005Z-MB-001-2.json")
+        );
         let content = fs::read_to_string(path).unwrap();
-        assert_eq!(content.lines().count(), 2);
+        assert_eq!(content.lines().count(), 1);
         let parsed: LedgerEntry = serde_json::from_str(content.lines().next().unwrap()).unwrap();
         assert_eq!(parsed.outcome, Outcome::PrOpened);
         assert_eq!(parsed.model.as_deref(), Some("claude-opus-5-5"));
@@ -1278,6 +1353,62 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
             .map(|e| e.task)
             .collect();
         assert_eq!(tasks, ["A", "B"]);
+    }
+
+    #[test]
+    fn ledger_file_name_uses_utc_month_and_safe_task() {
+        let (_tmp, s) = fixture();
+        let mut entry = LedgerEntry {
+            ts: "2026-12-01T00:30:00+01:00".into(),
+            task: "../evil task".into(),
+            session: None,
+            outcome: Outcome::Done,
+            summary: "x".into(),
+            pr: None,
+            model: None,
+            usage_estimate: None,
+        };
+        let p = s.ledger_base_path(&entry).unwrap();
+        assert_eq!(
+            p,
+            s.dir
+                .join("ledger")
+                .join("2026-11")
+                .join("20261130T233000Z-___evil_task")
+        );
+        entry.ts = "yesterday".into();
+        assert!(s.append_ledger(&entry).is_err());
+    }
+
+    #[test]
+    fn read_ledger_reads_legacy_then_per_run_files() {
+        let (_tmp, s) = fixture();
+        let dir = s.dir.join("ledger");
+        let line = |task: &str| {
+            format!(
+                r#"{{"ts":"2026-11-01T00:00:00+00:00","task":"{task}","outcome":"done","summary":"x"}}"#
+            )
+        };
+        fs::create_dir_all(dir.join("2026-12")).unwrap();
+        fs::create_dir_all(dir.join("2027-01")).unwrap();
+        fs::write(dir.join("2026-12.jsonl"), line("A") + "\n").unwrap();
+        fs::write(dir.join("2027-01/20270101T000000Z-E.json"), line("E")).unwrap();
+        fs::write(dir.join("2026-12/20261206T000000Z-C.json"), line("C")).unwrap();
+        fs::write(dir.join("2026-12/20261205T000000Z-B.json"), line("B")).unwrap();
+        // Pretty-printed per-run files are valid JSON too and must parse.
+        let pretty = serde_json::to_string_pretty(
+            &serde_json::from_str::<serde_json::Value>(&line("D")).unwrap(),
+        )
+        .unwrap();
+        fs::write(dir.join("2026-12/20261206T000000Z-C-2.json"), pretty).unwrap();
+        fs::write(dir.join("2026-12/README.md"), "ignored").unwrap();
+        let tasks: Vec<String> = s
+            .read_ledger()
+            .unwrap()
+            .into_iter()
+            .map(|e| e.task)
+            .collect();
+        assert_eq!(tasks, ["A", "B", "C", "D", "E"]);
     }
 
     #[test]
