@@ -302,6 +302,11 @@ pub fn write_atomic(path: &Path, contents: &[u8]) -> Result<()> {
     let result = (|| -> Result<()> {
         let mut file =
             fs::File::create(&tmp).with_context(|| format!("creating {}", tmp.display()))?;
+        // Keep the target's permissions: a plain rename would apply the default mode instead.
+        if let Ok(meta) = fs::metadata(path) {
+            file.set_permissions(meta.permissions())
+                .with_context(|| format!("setting permissions on {}", tmp.display()))?;
+        }
         file.write_all(contents)
             .with_context(|| format!("writing {}", tmp.display()))?;
         file.sync_all()
@@ -1091,6 +1096,19 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
             .map(|e| e.unwrap().file_name())
             .collect();
         assert_eq!(names, vec![std::ffi::OsString::from("tasks.yaml")]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn write_atomic_keeps_target_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("tasks.yaml");
+        fs::write(&path, "old").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+        write_atomic(&path, b"new").unwrap();
+        let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
     }
 
     #[test]
