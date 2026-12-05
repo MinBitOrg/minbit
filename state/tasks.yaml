@@ -138,13 +138,14 @@ tasks:
 - id: MB-015
   title: 'Ledger: one file per run so parallel PRs stop conflicting on the monthly jsonl'
   role: builder
-  status: queued
+  status: in_progress
   priority: 2
   milestone: mvp-genesis
   depends_on:
   - MB-002
   labels:
   - needs-human:schema
+  claimed_by: https://claude.ai/code/session_01HiwMvruiatXJ3ntkKeiHC1
 - id: MB-016
   title: 'State files: write tasks.yaml and workspace.yaml atomically (temp file, then rename)'
   role: builder
@@ -187,7 +188,7 @@ tasks:
 - id: MB-019
   title: 'Heartbeat: move the integrator steps into genesis/heartbeat-prompt.md and handle a stalled gate (all checks green but blocked → update the PR branch) and a startup_failure (report, never rerun)'
   role: builder
-  status: in_review
+  status: done
   priority: 1
   milestone: mvp-genesis
   depends_on: []
