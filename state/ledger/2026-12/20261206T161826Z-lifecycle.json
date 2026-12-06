@@ -1,0 +1,1 @@
+{"ts":"2026-12-06T17:18:26+01:00","task":"lifecycle","session":"https://claude.ai/code/session_01HiwMvpaNCzKr7kbMWNu4Cv","outcome":"blocked","summary":"Heartbeat idle: #40 (continue on live) still waits on maintainer-only Sourcery thread; #38 needs-human. No new task.","model":"claude-opus-5-5","usage_estimate":"low"}
