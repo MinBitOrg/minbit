@@ -3,11 +3,15 @@
 
 For every task MB-NNN:
   - no issue yet            -> create it (labels, milestone); close it at once if the task is finished
+  - issue exists            -> update title, body and milestone if they differ; add missing labels
   - task done/cancelled     -> close the open issue (completed / not planned) with a comment linking the PR
   - task not finished       -> reopen the issue if it was closed
 Milestones whose tasks are all finished are closed; milestones with open tasks are (re)opened.
+A milestone is not closed in a run where one of its tasks failed to sync.
+Tasks are never deleted from state/tasks.yaml (they are cancelled), so issues are never orphaned.
 
 Usage: python3 scripts/sync-issues.py [--repo MinBitOrg/minbit] [--dry-run]
+Only the first-party repo is accepted (CLAUDE.md: no outbound actions on other repositories).
 Requires: gh (authenticated, or GH_TOKEN in CI), PyYAML. Python 3.9+. Idempotent.
 """
 import argparse
@@ -22,6 +26,9 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 FINISHED = {"done": "completed", "cancelled": "not_planned"}
 TITLE_ID = re.compile(r"^(MB-\d{3,}):")
+BODY_ID = re.compile(r"→ \*\*(MB-\d{3,})\*\*")  # stable marker written by body_for()
+ALLOWED_REPOS = {"MinBitOrg/minbit"}
+TITLE_MAX = 256  # GitHub's issue-title limit
 
 
 class GhError(RuntimeError):
@@ -55,6 +62,11 @@ def paged(path: str) -> list:
     return [x for chunk in out.replace("][", "]\n[").splitlines() for x in json.loads(chunk)]
 
 
+def title_for(t: dict) -> str:
+    title = f"{t['id']}: {t['title']}"
+    return title if len(title) <= TITLE_MAX else title[: TITLE_MAX - 1] + "…"
+
+
 def body_for(t: dict) -> str:
     deps = ", ".join(t.get("depends_on") or []) or "none"
     return (
@@ -71,6 +83,9 @@ def main() -> int:
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
     repo, dry = a.repo, a.dry_run
+    if repo not in ALLOWED_REPOS:
+        print(f"✗ --repo {repo}: only {', '.join(sorted(ALLOWED_REPOS))} is allowed", file=sys.stderr)
+        return 2
 
     def do(msg: str, fn, *args, **kw):
         print(("would " if dry else "") + msg)
@@ -82,14 +97,17 @@ def main() -> int:
         labels = {lab["name"] for lab in paged(f"repos/{repo}/labels?per_page=100")}
         issues = {}
         for i in paged(f"repos/{repo}/issues?state=all&per_page=100"):
-            m = TITLE_ID.match(i["title"])
-            if m and "pull_request" not in i:
+            if "pull_request" in i:
+                continue
+            m = TITLE_ID.match(i["title"]) or BODY_ID.search(i.get("body") or "")
+            if m:
                 issues.setdefault(m.group(1), i)
     except GhError as e:
         print(f"✗ {e}", file=sys.stderr)
         return 1
 
     failures = 0
+    failed_tasks = set()
     for name in sorted({t["milestone"] for t in tasks if t.get("milestone")} - set(milestones)):
         try:
             ms = do(f"create milestone {name}", api, f"repos/{repo}/milestones", "POST", title=name)
@@ -110,27 +128,49 @@ def main() -> int:
         tid, status = t["id"], t["status"]
         finished = status in FINISHED
         issue = issues.get(tid)
+        want_labels = [f"role:{t['role']}", *(t.get("labels") or [])]
+        ms = milestones.get(t.get("milestone") or "")
         try:
             if issue is None:
-                fields = {"title": f"{tid}: {t['title']}", "body": body_for(t),
-                          "labels": [f"role:{t['role']}", *(t.get("labels") or [])]}
-                ms = milestones.get(t.get("milestone") or "")
-                if ms:
+                fields = {"title": title_for(t), "body": body_for(t), "labels": want_labels}
+                if ms and ms.get("number"):
                     fields["milestone"] = ms["number"]
                 issue = do(f"create issue {tid}", api, f"repos/{repo}/issues", "POST", **fields)
                 if issue is None:  # dry run
                     issue = {"number": "?", "state": "open"}
+            else:
+                n = issue["number"]
+                upd = {}
+                if issue.get("title") != title_for(t):
+                    upd["title"] = title_for(t)
+                # Text appended after the managed body (e.g. a footer) is kept.
+                if not (issue.get("body") or "").replace("\r\n", "\n").startswith(body_for(t).rstrip()):
+                    upd["body"] = body_for(t)
+                if ms and ms.get("number") and (issue.get("milestone") or {}).get("number") != ms["number"]:
+                    upd["milestone"] = ms["number"]
+                if upd:
+                    do(f"update #{n} ({tid}): {', '.join(upd)}", api, f"repos/{repo}/issues/{n}", "PATCH", **upd)
+                have = {lab["name"] for lab in issue.get("labels") or []}
+                missing = [lab for lab in want_labels if lab not in have]
+                if missing:
+                    do(f"label #{n} ({tid}): {', '.join(missing)}", api,
+                       f"repos/{repo}/issues/{n}/labels", "POST", labels=missing)
             if finished and issue["state"] == "open":
                 note = f"Done in {t['pr']}." if status == "done" and t.get("pr") else f"Task is `{status}` in `state/tasks.yaml`."
-                do(f"close #{issue['number']} ({tid}, {status})", api,
+                # Close first, then comment: a failed close is retried next run without a duplicate comment.
+                do(f"close #{issue['number']} ({tid}, {status}, state_reason={FINISHED[status]})", api,
+                   f"repos/{repo}/issues/{issue['number']}", "PATCH", state="closed", state_reason=FINISHED[status])
+                do(f"  comment on #{issue['number']}", api,
                    f"repos/{repo}/issues/{issue['number']}/comments", "POST", body=f"{note} Closed by issue sync.")
-                do(f"  state_reason={FINISHED[status]}", api, f"repos/{repo}/issues/{issue['number']}", "PATCH",
-                   state="closed", state_reason=FINISHED[status])
+            elif finished and issue.get("state_reason") not in (None, FINISHED[status]):
+                do(f"state_reason #{issue['number']} ({tid}) -> {FINISHED[status]}", api,
+                   f"repos/{repo}/issues/{issue['number']}", "PATCH", state="closed", state_reason=FINISHED[status])
             elif not finished and issue["state"] == "closed":
                 do(f"reopen #{issue['number']} ({tid}, {status})", api,
                    f"repos/{repo}/issues/{issue['number']}", "PATCH", state="open")
         except GhError as e:
             failures += 1
+            failed_tasks.add(tid)
             print(f"✗ {tid}: {e}", file=sys.stderr)
 
     for name, ms in milestones.items():
@@ -138,6 +178,9 @@ def main() -> int:
         if not mine:
             continue
         want = "closed" if all(t["status"] in FINISHED for t in mine) else "open"
+        if want == "closed" and any(t["id"] in failed_tasks for t in mine):
+            print(f"✗ milestone {name}: left as is, a task issue failed to sync", file=sys.stderr)
+            continue
         if ms.get("state") != want and ms.get("number"):
             try:
                 do(f"milestone {name} -> {want}", api, f"repos/{repo}/milestones/{ms['number']}", "PATCH", state=want)

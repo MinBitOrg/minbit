@@ -22,9 +22,13 @@ concurrency:
 
 jobs:
   sync:
+    # Only ever run main's own script with the issues:write token (a dispatch on another ref is skipped).
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
