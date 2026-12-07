@@ -1,8 +1,10 @@
 id: MB-025
 title: 'Digest: list PRs merged without any AI review (CodeRabbit rate-limited and no Sourcery/other review) under Usage notes'
 role: builder
-status: queued
+status: in_review
 priority: 2
 milestone: live
 depends_on: []
 labels: []
+claimed_by: https://claude.ai/code/session_01HiwMvoU59aXY3LXwVQTDAs
+pr: https://github.com/MinBitOrg/minbit/pull/83
