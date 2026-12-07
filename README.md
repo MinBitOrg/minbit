@@ -14,7 +14,7 @@ approves what is released.
 | **Roles** | [`roles/`](roles/) | Operating prompts for the agent team (planner, builder, reviewer, …) |
 | **MinBit Portal** | [`portal/`](portal/) | React app to configure self-hosted AI stacks and export Docker Compose — seed of the environment factory |
 | **Decisions** | [`docs/adr/`](docs/adr/) | Architecture Decision Records |
-| **Explainer site** | [`site/`](site/) | Plain-language overview for everyone, published at <https://minbitorg.github.io/minbit/> once Pages is enabled |
+| **Explainer site** | [`site/`](site/) | Plain-language overview for everyone, published at <https://minbitorg.github.io/minbit/> |
 
 ## Principles
 
