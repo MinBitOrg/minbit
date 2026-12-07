@@ -63,11 +63,13 @@ MB-035 build them (milestone `live`).
   `index.html`; today: `cli`, `status` and `roadmap`. The committed text between the markers is a
   dated fallback; the deploy replaces it. MB-029 adds markers for any new generated block.
   Generated output is never committed, so parallel agent PRs cannot conflict on it.
-- **Progress pictures** use the image plan's block-art rules: one square per task, grouped by
-  milestone, lit when done; one square per run from the ledger, with its status word as the
-  square's title. Nothing else is lit `bit` green.
+- **Progress pictures** use the image plan's block-art rules, including at most one lit bit per
+  picture. Tasks: one square per task, grouped by milestone; done = `ink`, queued = dashed
+  outline, and the single `bit` square is the task in progress (or the latest done). Runs: one
+  `ink` square per run from the ledger, titled with its status word; the latest run is the bit.
 - **Queueing refresh tasks is idempotent.** Each heartbeat looks at PRs merged in the last 7 days
-  (not at reconcile changes), and queues `site: refresh after #N` only if no task with that title
+  that changed a cited file or `docs/`, also when they touched `site/` (the builder may conclude
+  nothing needs changing), and queues `site: refresh after #N` only if no task with that title
   exists. A crashed or overlapping run therefore neither loses nor duplicates work.
 - **A doc refresh task** changes only the sections whose sources changed, keeps every claim
   linked, separates what exists from what is planned, and updates the dates it touches.
@@ -77,6 +79,8 @@ MB-035 build them (milestone `live`).
 - **Approval:** today every change to `site/` and to what the deployed page shows carries
   `needs-human:release`; the site tasks carry it in `state/tasks.yaml` too. Whether factual
   refreshes and generated parts may merge without the maintainer is an open decision (MB-035).
+  Until it is decided, `pages.yml` deploys only on changes to `site/` (as today), so a
+  state-only PR cannot change the public page: MB-030 depends on MB-035.
 
 ### Docs published with the site
 

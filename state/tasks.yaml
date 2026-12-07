@@ -274,11 +274,12 @@ tasks:
   milestone: live
   depends_on:
   - MB-029
+  - MB-035
   labels:
   - needs-human:security
   - needs-human:release
 - id: MB-031
-  title: 'minbit site draws the two progress pictures as block-art SVG with title and desc: one square per task by milestone, lit when done; one square per run from the ledger, titled with its status word (layer 1)'
+  title: 'minbit site draws the two progress pictures as block-art SVG with title and desc, at most one lit bit each: tasks by milestone (done ink, queued dashed, the task in progress is the bit); runs from the ledger (ink squares titled with their status word, the latest run is the bit) (layer 1)'
   role: builder
   status: queued
   priority: 3
@@ -296,7 +297,7 @@ tasks:
   depends_on: []
   labels: []
 - id: MB-033
-  title: 'Heartbeat docs sync, idempotent: for each PR merged in the last 7 days that changed a file from check-site.py --cited or docs/ without touching site/, queue "site: refresh after #N" unless a task with that title exists; once a week the reviewer role audits the page (new section in roles/reviewer.md) and files each finding as a "site: ..." task (layer 3)'
+  title: 'Heartbeat docs sync, idempotent: for each PR merged in the last 7 days that changed a file from check-site.py --cited or docs/ (also when it touched site/), queue "site: refresh after #N" unless a task with that title exists; once a week the reviewer role audits the page (new section in roles/reviewer.md) and files each finding as a "site: ..." task (layer 3)'
   role: builder
   status: queued
   priority: 2
