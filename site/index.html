@@ -1,0 +1,569 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MinBit — agents build it, you approve what ships</title>
+  <meta name="description" content="MinBit is an open-source workspace where a team of AI agents builds software bit by bit, starting with itself, and a person approves what ships. How it works, what is live today, and every resource in one place.">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#0b0f0e">
+  <meta property="og:title" content="MinBit — bit by bit">
+  <meta property="og:description" content="A team of AI agents that builds itself, with a human who approves what ships.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://minbitorg.github.io/minbit/assets/og.png">
+  <link rel="icon" href="assets/logo/minbit-favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/fonts/jetbrains-mono-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <script src="main.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="top-row">
+    <a class="brand" href="#top">
+      <img class="on-dark" src="assets/logo/minbit-lockup-on-dark.svg" width="114" height="20" alt="MinBit, back to top">
+      <img class="on-light" src="assets/logo/minbit-lockup-on-light.svg" width="114" height="20" alt="MinBit, back to top">
+    </a>
+    <!-- The build: decorative. The mark assembles as the page is read (main.js). Static mark without JavaScript. -->
+    <div class="build" aria-hidden="true">
+      <svg viewBox="0 0 10 9" data-build>
+        <rect class="b-ink" x="0" y="0" width="2" height="2"/><rect class="b-ink" x="0" y="3" width="2" height="6"/>
+        <rect class="b-ink" x="8" y="0" width="2" height="2"/><rect class="b-ink" x="8" y="3" width="2" height="6"/>
+        <rect class="b-bit" x="4" y="5" width="2" height="2"/>
+      </svg>
+      <span class="count" data-build-count></span>
+    </div>
+    <div class="top-links">
+      <a href="#status">Status</a>
+      <a href="https://github.com/MinBitOrg/minbit">GitHub</a>
+    </div>
+  </div>
+  <nav class="toc toc-bar" aria-label="Sections">
+    <ol>
+      <li><a href="#top">01 What</a></li>
+      <li><a href="#heartbeat">02 Heartbeat</a></li>
+      <li><a href="#lifecycle">03 Lifecycle</a></li>
+      <li><a href="#team">04 Team</a></li>
+      <li><a href="#gate">05 Human gate</a></li>
+      <li><a href="#status">06 Status</a></li>
+      <li><a href="#roadmap">07 Roadmap</a></li>
+      <li><a href="#run">08 Run it</a></li>
+      <li><a href="https://github.com/MinBitOrg/minbit">GitHub</a></li>
+    </ol>
+  </nav>
+</header>
+
+<div class="shell">
+
+<aside class="rail">
+  <div class="build" aria-hidden="true">
+    <svg viewBox="0 0 10 9" data-build>
+      <rect class="b-ink" x="0" y="0" width="2" height="2"/><rect class="b-ink" x="0" y="3" width="2" height="6"/>
+      <rect class="b-ink" x="8" y="0" width="2" height="2"/><rect class="b-ink" x="8" y="3" width="2" height="6"/>
+      <rect class="b-bit" x="4" y="5" width="2" height="2"/>
+    </svg>
+    <span class="count" data-build-count>bit by bit</span>
+    <span class="where" data-build-where></span>
+  </div>
+  <nav class="toc" aria-label="Sections">
+    <ol>
+      <li><a href="#top">01 What it is</a></li>
+      <li><a href="#heartbeat">02 Heartbeat</a></li>
+      <li><a href="#lifecycle">03 Lifecycle</a></li>
+      <li><a href="#team">04 Team</a></li>
+      <li><a href="#gate">05 Human gate</a></li>
+      <li><a href="#status">06 Status</a></li>
+      <li><a href="#roadmap">07 Roadmap</a></li>
+      <li><a href="#run">08 Run your own</a></li>
+    </ol>
+  </nav>
+</aside>
+
+<main id="main">
+
+<!-- 01 HERO -->
+<section class="hero" id="top" data-name="what it is" aria-labelledby="hero-title">
+  <div class="split">
+    <div>
+      <p class="label">MinBit Workspace · open source</p>
+      <h1 class="display" id="hero-title">Agents build it. You approve what ships.</h1>
+      <p class="body-lg">MinBit is a team of AI agents that builds itself, with a human who approves what ships. The agents plan, build and review software in small visible steps, starting with MinBit.</p>
+      <p class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/README.md">README.md</a></p>
+      <div class="actions">
+        <a class="btn" href="#heartbeat">See how it works</a>
+        <a class="btn" href="#status">What is live today</a>
+      </div>
+    </div>
+    <div>
+      <figure class="art hero-art">
+        <svg viewBox="-2 -2 14 13" role="img" aria-labelledby="ha-t ha-d">
+          <title id="ha-t">The MinBit mark on its construction grid</title>
+          <desc id="ha-d">Two upright figures, each a bar with one block arriving on top, with a single lit green square, the bit, between them. It stands for one piece of work being handed between an agent and a person.</desc>
+          <defs><pattern id="ha-g" width="1" height="1" patternUnits="userSpaceOnUse"><path class="a-grid" d="M1 0H0V1"/></pattern></defs>
+          <rect x="-2" y="-2" width="14" height="13" fill="url(#ha-g)"/>
+          <rect class="a-ink p" style="--i:1" x="0" y="3" width="2" height="6"/>
+          <rect class="a-ink p" style="--i:2" x="0" y="0" width="2" height="2"/>
+          <rect class="a-bit p" style="--i:3" x="4" y="5" width="2" height="2"/>
+          <rect class="a-ink p" style="--i:4" x="8" y="3" width="2" height="6"/>
+          <rect class="a-ink p" style="--i:5" x="8" y="0" width="2" height="2"/>
+        </svg>
+        <figcaption>Two hands, one bit. Every piece of work passes between an agent and a person, or between two agents.</figcaption>
+      </figure>
+    </div>
+  </div>
+
+  <ol class="three">
+    <li><p class="label">01</p><h3>Agents do the work</h3><p>On a schedule, an agent picks the next task and proposes one small change.</p></li>
+    <li><p class="label">02</p><h3>Checks gate it</h3><p>Tests and an AI review are required on every change. Routine ones then merge. <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/docs/ci.md">docs/ci.md</a></p></li>
+    <li><p class="label">03</p><h3>A person decides the rest</h3><p>Six kinds of change, and every release, wait for the maintainer.</p></li>
+  </ol>
+  <p class="small muted" style="margin-top:var(--space-6)">Every claim on this page carries a <span class="mono">src:</span> link to the repository file it comes from. If the page and the repository disagree, the repository is right.</p>
+</section>
+
+<!-- 02 HEARTBEAT -->
+<section id="heartbeat" data-name="heartbeat" aria-labelledby="heartbeat-title">
+  <p class="label sec-head"><span class="n">02</span> How it works</p>
+  <h2 id="heartbeat-title">One heartbeat</h2>
+  <p class="body-lg">MinBit does not run all the time. On a schedule, a fresh session wakes up, does one piece of work, writes down what it did, and ends. That one run is a heartbeat.</p>
+  <p class="srcs" style="margin-bottom:var(--space-8)"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/genesis/heartbeat-prompt.md">genesis/heartbeat-prompt.md</a></p>
+
+  <div class="split">
+    <figure class="flow">
+      <svg id="hb-svg" viewBox="0 0 360 780" role="img" aria-labelledby="hb-t hb-d">
+        <title id="hb-t">Diagram: one MinBit heartbeat, from scheduled run to daily digest</title>
+        <desc id="hb-d">A top-to-bottom flow. 1: a scheduled run starts. 2: the agent reads the workspace state. 3: the command "minbit next" picks a task. 4: the agent creates a branch. 5: it opens a pull request. 6: automated checks and AI reviewers examine it. Then the flow splits in two. On the left, a change with nothing flagged is merged automatically. On the right, a change with a needs-human label stops and waits for a human to decide. Both paths continue to 8: an entry in the run ledger, and 9: the daily digest. A dashed line returns to the top for the next scheduled run.</desc>
+        <defs>
+          <marker id="hb-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="d-head" d="M0 0 L10 5 L0 10 z"/></marker>
+        </defs>
+        <path class="d-edge" marker-end="url(#hb-arrow)" d="M180 68 V98"/>
+        <path class="d-edge" marker-end="url(#hb-arrow)" d="M180 148 V178"/>
+        <path class="d-edge" marker-end="url(#hb-arrow)" d="M180 228 V258"/>
+        <path class="d-edge" marker-end="url(#hb-arrow)" d="M180 308 V338"/>
+        <path class="d-edge" marker-end="url(#hb-arrow)" d="M180 388 V418"/>
+        <path class="d-edge" marker-end="url(#hb-arrow)" d="M180 468 V490 H106 V514"/>
+        <path class="d-edge" marker-end="url(#hb-arrow)" d="M180 490 H254 V514"/>
+        <path class="d-edge" d="M106 580 V602 H254 V580"/>
+        <path class="d-edge" marker-end="url(#hb-arrow)" d="M180 602 V626"/>
+        <path class="d-edge" marker-end="url(#hb-arrow)" d="M180 676 V706"/>
+        <path class="d-edge dashed" marker-end="url(#hb-arrow)" d="M70 732 H18 V44 H68"/>
+        <text class="d-sub" transform="translate(11 388) rotate(-90)">next scheduled run</text>
+
+        <g class="d-step" data-step="s1" data-x="180" data-y="20"><rect class="d-node" x="70" y="20" width="220" height="48" rx="4"/><text class="d-label" x="180" y="49">1 · scheduled run</text></g>
+        <g class="d-step" data-step="s2" data-x="180" data-y="100"><rect class="d-node" x="70" y="100" width="220" height="48" rx="4"/><text class="d-label" x="180" y="129">2 · read state</text></g>
+        <g class="d-step" data-step="s3" data-x="180" data-y="180"><rect class="d-node" x="70" y="180" width="220" height="48" rx="4"/><text class="d-label" x="180" y="209">3 · minbit next</text></g>
+        <g class="d-step" data-step="s4" data-x="180" data-y="260"><rect class="d-node" x="70" y="260" width="220" height="48" rx="4"/><text class="d-label" x="180" y="289">4 · branch</text></g>
+        <g class="d-step" data-step="s5" data-x="180" data-y="340"><rect class="d-node" x="70" y="340" width="220" height="48" rx="4"/><text class="d-label" x="180" y="369">5 · pull request</text></g>
+        <g class="d-step" data-step="s6" data-x="180" data-y="420"><rect class="d-node" x="70" y="420" width="220" height="48" rx="4"/><text class="d-label" x="180" y="449">6 · CI + AI review</text></g>
+        <g class="d-step" data-step="s7a" data-x="106" data-y="516"><rect class="d-node" x="36" y="516" width="140" height="64" rx="4"/><text class="d-label" x="106" y="544">7 · auto-merge</text><text class="d-sub" x="106" y="564">nothing flagged</text></g>
+        <g class="d-step d-human" data-step="s7b" data-x="254" data-y="516"><rect class="d-node" x="184" y="516" width="140" height="64" rx="4"/><text class="d-label" x="254" y="544">7 · human</text><text class="d-sub review" x="254" y="564">[review] decides</text></g>
+        <g class="d-step" data-step="s8" data-x="180" data-y="628"><rect class="d-node" x="70" y="628" width="220" height="48" rx="4"/><text class="d-label" x="180" y="657">8 · ledger</text></g>
+        <g class="d-step" data-step="s9" data-x="180" data-y="708"><rect class="d-node" x="70" y="708" width="220" height="48" rx="4"/><text class="d-label" x="180" y="737">9 · daily digest</text></g>
+
+        <!-- the bit: shown and moved, in steps, by main.js -->
+        <rect id="hb-bit" class="d-bit" x="-7" y="-7" width="14" height="14" hidden/>
+      </svg>
+    </figure>
+
+    <div>
+      <!-- Controls are enhancement only: hidden until main.js runs. The list below is complete without them. -->
+      <div class="player" id="hb-player" hidden>
+        <span class="label" id="hb-route-label">Follow the bit through the loop</span>
+        <div class="row" role="group" aria-labelledby="hb-route-label">
+          <button type="button" class="btn" data-route="s7a" aria-pressed="true">Routine change</button>
+          <button type="button" class="btn" data-route="s7b" aria-pressed="false">Needs a human</button>
+        </div>
+        <div class="row">
+          <button type="button" class="btn" id="hb-prev">Back</button>
+          <button type="button" class="btn" id="hb-play">Play</button>
+          <button type="button" class="btn" id="hb-next">Next step</button>
+        </div>
+        <output id="hb-status" aria-live="polite">Press play, or step through at your own pace.</output>
+      </div>
+
+      <ol class="steps" id="hb-steps">
+        <li data-step="s1"><h3><span class="n">1</span>Scheduled run</h3>
+          <p>A scheduled task starts a brand-new session with no memory of earlier runs. Everything it needs is in the repository. Current setting: one run every 2 hours, at most 8 a day.</p>
+          <p class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/genesis/heartbeat-prompt.md">heartbeat-prompt.md</a> <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/state/workspace.yaml">workspace.yaml</a></p></li>
+        <li data-step="s2"><h3><span class="n">2</span>Read state</h3>
+          <p>The agent reads its operating manual and the workspace's written-down state. If the workspace is paused or stopped, it logs “skipped” and ends there. Before new work, it tends up to three open agent pull requests (conflicts, review comments) and marks merged tasks as done.</p>
+          <p class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/CLAUDE.md">CLAUDE.md</a> <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/genesis/heartbeat-prompt.md">heartbeat-prompt.md</a> <a class="src" href="https://github.com/MinBitOrg/minbit/tree/main/state">state/</a></p></li>
+        <li data-step="s3"><h3><span class="n">3</span><code>minbit next</code></h3>
+          <p>One command answers “what should I do now?”: the most urgent queued task whose prerequisites are finished and that has no open pull request yet. With five agent pull requests already open, no new task starts. If nothing is ready, the planner role writes the next tasks instead.</p>
+          <p class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/core/src/lib.rs">core/src/lib.rs</a> <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/genesis/heartbeat-prompt.md">heartbeat-prompt.md</a></p></li>
+        <li data-step="s4"><h3><span class="n">4</span>Branch</h3>
+          <p>Work happens on a separate copy named <code>agent/…</code>. Agents never change the main version directly.</p>
+          <p class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/CLAUDE.md">CLAUDE.md</a></p></li>
+        <li data-step="s5"><h3><span class="n">5</span>Pull request</h3>
+          <p>The agent proposes its change: what changed, how it was checked, and an honest checklist of anything a human should decide.</p>
+          <p class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/.github/pull_request_template.md">pull_request_template.md</a></p></li>
+        <li data-step="s6"><h3><span class="n">6</span>CI + AI review</h3>
+          <p>Five checks are required before anything reaches the main version: three test jobs, an AI review by CodeRabbit, and a gate that reads the labels. MinBit's own reviewer role also checks the change against MinBit's rules; its verdict is advice, not yet a required check.</p>
+          <p class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/docs/ci.md">docs/ci.md</a> <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/.github/rulesets/main.json">rulesets/main.json</a> <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/roles/reviewer.md">roles/reviewer.md</a></p></li>
+        <li data-step="s7a"><h3><span class="n">7</span>Auto-merge, or</h3>
+          <p>If nothing is flagged and all required checks pass, the change is merged automatically, without a human.</p>
+          <p class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/.github/workflows/automerge.yml">automerge.yml</a></p></li>
+        <li data-step="s7b" class="human"><h3><span class="n">7</span>stop for a human</h3>
+          <p>A change carrying a <code>needs-human:*</code> label is not merged automatically: the auto-merge workflow switches auto-merge off for it, and if that fails the required gate fails too. It waits for the maintainer to approve, comment or close.</p>
+          <p class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/.github/workflows/automerge.yml">automerge.yml</a> <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/docs/adr/0010-human-in-the-loop-policy.md">ADR-0010</a></p></li>
+        <li data-step="s8"><h3><span class="n">8</span>Ledger</h3>
+          <p>Every run writes one small file to the run ledger: when, which task, the outcome, a one-line summary, the model used and a rough usage estimate. It is saved on the same branch as the work.</p>
+          <p class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/state/schema/ledger-entry.schema.json">ledger-entry.schema.json</a> <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/CLAUDE.md">CLAUDE.md</a></p></li>
+        <li data-step="s9"><h3><span class="n">9</span>Daily digest</h3>
+          <p>The first run after 08:00 Brussels time rewrites one pinned issue: what needs the maintainer, what is blocked, what merged, what is in progress, and usage for the last 7 days. It is written to be read on a phone.</p>
+          <p class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/genesis/heartbeat-prompt.md">heartbeat-prompt.md</a> <a class="src" href="https://github.com/MinBitOrg/minbit/issues/15">issue #15</a></p></li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<!-- 03 LIFECYCLE -->
+<section id="lifecycle" data-name="lifecycle" aria-labelledby="lifecycle-title">
+  <p class="label sec-head"><span class="n">03</span> The off switch</p>
+  <h2 id="lifecycle-title">Four lifecycle states</h2>
+  <p class="body-lg">The workspace is always in exactly one of four states. The maintainer changes it with one command, and every heartbeat checks it before doing anything.</p>
+  <p class="srcs" style="margin-bottom:var(--space-8)"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/core/src/main.rs">core/src/main.rs</a> <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/state/schema/workspace.schema.json">workspace.schema.json</a></p>
+
+  <div class="split flip">
+    <figure class="flow" style="position:static">
+      <svg viewBox="0 0 360 352" role="img" aria-labelledby="lc-t lc-d">
+        <title id="lc-t">State diagram: the four MinBit lifecycle states and the commands that move between them</title>
+        <desc id="lc-d">Two states accept work: always-on and until-done. The start command switches between them. Two states take no new work: paused and stopped. The pause command moves from either working state to paused. The resume command moves from paused back to until-done. The stop command moves from any state to stopped. From stopped, only an explicit start command returns to a working state.</desc>
+        <defs><marker id="lc-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="d-head" d="M0 0 L10 5 L0 10 z"/></marker></defs>
+        <rect class="d-zone" x="8" y="26" width="344" height="108" rx="4"/>
+        <text class="d-sub run" x="180" y="17">[run] accepts work</text>
+        <rect class="d-zone" x="8" y="230" width="344" height="98" rx="4"/>
+        <text class="d-sub warn" x="180" y="346">[warn] no new work</text>
+        <rect class="d-node" x="24" y="44" width="144" height="56" rx="4"/><text class="d-label" x="96" y="77">always-on</text>
+        <rect class="d-node" x="192" y="44" width="144" height="56" rx="4"/><text class="d-label" x="264" y="77">until-done</text>
+        <path class="d-edge" marker-start="url(#lc-arrow)" marker-end="url(#lc-arrow)" d="M170 72 H190"/>
+        <text class="d-sub" x="180" y="122">start --mode …</text>
+        <rect class="d-node" x="24" y="254" width="144" height="56" rx="4"/><text class="d-label" x="96" y="287">stopped</text>
+        <rect class="d-node" x="192" y="254" width="144" height="56" rx="4"/><text class="d-label" x="264" y="287">paused</text>
+        <path class="d-edge" marker-end="url(#lc-arrow)" d="M60 134 V252"/><text class="d-sub" x="54" y="190" style="text-anchor:end">stop</text>
+        <path class="d-edge" marker-end="url(#lc-arrow)" d="M132 254 V136"/><text class="d-sub" x="126" y="190" style="text-anchor:end">start</text>
+        <path class="d-edge" marker-end="url(#lc-arrow)" d="M228 134 V252"/><text class="d-sub" x="222" y="190" style="text-anchor:end">pause</text>
+        <path class="d-edge" marker-end="url(#lc-arrow)" d="M300 254 V102"/><text class="d-sub" x="294" y="190" style="text-anchor:end">resume</text>
+        <path class="d-edge" marker-end="url(#lc-arrow)" d="M192 282 H170"/><text class="d-sub" x="180" y="248">stop</text>
+      </svg>
+    </figure>
+    <div>
+      <div class="table-wrap">
+        <table>
+          <caption class="label">What each state means</caption>
+          <tbody>
+            <tr><th scope="row">always-on</th><td>Keep picking up work, with no end point.</td></tr>
+            <tr><th scope="row">until-done</th><td>Work towards one milestone, then stop by itself once every task in it is done. <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/core/src/main.rs">core/src/main.rs</a></td></tr>
+            <tr><th scope="row">paused</th><td>No new work is claimed; everything is kept. Heartbeats still wake up, log “skipped” and end. <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/CLAUDE.md">CLAUDE.md</a></td></tr>
+            <tr><th scope="row">stopped</th><td>Like paused, plus a signal that the heartbeat schedule itself should be switched off. <code>resume</code> is refused; restarting takes an explicit <code>start</code>. <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/core/src/main.rs">core/src/main.rs</a></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note" style="margin-top:var(--space-6)">On 7 December 2026: <code>until-done</code> for the milestone <code>mvp-genesis</code>, whose tasks are finished. Moving on to the next milestone, <code>live</code>, is a pull request waiting for the maintainer.
+        <span class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/state/workspace.yaml">workspace.yaml</a> <a class="src" href="https://github.com/MinBitOrg/minbit/pull/40">PR #40</a></span></p>
+    </div>
+  </div>
+</section>
+
+<!-- 04 TEAM -->
+<section id="team" data-name="team" aria-labelledby="team-title">
+  <p class="label sec-head"><span class="n">04</span> Who does what</p>
+  <h2 id="team-title">The agent team</h2>
+  <div class="split wide-text" style="margin-bottom:var(--space-8)">
+    <div>
+      <p class="body-lg">Four roles. Each task names one, and the agent that picks it up reads that role's instructions and stays inside them.</p>
+      <p class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/CLAUDE.md">CLAUDE.md</a> <a class="src" href="https://github.com/MinBitOrg/minbit/tree/main/roles">roles/</a></p>
+    </div>
+    <figure class="art">
+      <svg viewBox="0 0 26 9" role="img" aria-labelledby="ta-t ta-d">
+        <title id="ta-t">Four figures in a row with one bit passed between the second and third</title>
+        <desc id="ta-d">Four identical upright figures stand for the planner, builder, reviewer and researcher. A single lit square sits between the builder and the reviewer: one change being handed over for review.</desc>
+        <rect class="a-ink p" style="--i:1" x="0" y="3" width="2" height="6"/><rect class="a-ink p" style="--i:2" x="0" y="0" width="2" height="2"/>
+        <rect class="a-ink p" style="--i:3" x="8" y="3" width="2" height="6"/><rect class="a-ink p" style="--i:4" x="8" y="0" width="2" height="2"/>
+        <rect class="a-ink p" style="--i:5" x="16" y="3" width="2" height="6"/><rect class="a-ink p" style="--i:6" x="16" y="0" width="2" height="2"/>
+        <rect class="a-ink p" style="--i:7" x="24" y="3" width="2" height="6"/><rect class="a-ink p" style="--i:8" x="24" y="0" width="2" height="2"/>
+        <rect class="a-bit p" style="--i:10" x="12" y="5" width="2" height="2"/>
+      </svg>
+      <figcaption>Planner, builder, reviewer, researcher. The bit is one change, handed from builder to reviewer.</figcaption>
+    </figure>
+  </div>
+
+  <div class="cards four">
+    <article class="card">
+      <h3>planner</h3>
+      <p>Turns goals into small, ordered tasks.</p>
+      <span class="label">May</span>
+      <ul><li>Edit the task list</li><li>Write proposals and propose decisions</li></ul>
+      <span class="label">May not</span>
+      <ul><li>Write product code</li><li>Change priorities the maintainer set</li><li>Change data formats without a human</li></ul>
+      <p><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/roles/planner.md">roles/planner.md</a></p>
+    </article>
+    <article class="card">
+      <h3>builder</h3>
+      <p>Delivers one task as one reviewable change, with tests.</p>
+      <span class="label">May</span>
+      <ul><li>Write code, tests and docs for its task</li></ul>
+      <span class="label">May not</span>
+      <ul><li>Do more than the task asks: follow-ups are noted, not done</li><li>Add a dependency without a human</li></ul>
+      <p><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/roles/builder.md">roles/builder.md</a></p>
+    </article>
+    <article class="card">
+      <h3>reviewer</h3>
+      <p>Checks agent pull requests against MinBit's own rules and reruns what they claim.</p>
+      <span class="label">May</span>
+      <ul><li>Post a verdict: approve, or numbered fixes</li><li>Block a merge with unresolved review comments, or by adding a missing <code>needs-human</code> label</li></ul>
+      <span class="label">May not</span>
+      <ul><li>Approve a change from its own session</li><li>Approve unless every checklist item passes</li></ul>
+      <p><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/roles/reviewer.md">roles/reviewer.md</a></p>
+    </article>
+    <article class="card">
+      <h3>researcher</h3>
+      <p>Writes read-only reports that feed planning.</p>
+      <span class="label">May</span>
+      <ul><li>Publish sourced reports, separating findings from guesses</li></ul>
+      <span class="label">May not</span>
+      <ul><li>Change product code</li><li>Go beyond “report only” on experiments that touch credentials or security</li></ul>
+      <p><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/roles/researcher.md">roles/researcher.md</a></p>
+    </article>
+  </div>
+  <p class="small muted" style="margin-top:var(--space-4)">Rules for every role: never commit to <code>main</code>, no secrets in the repository, no actions on other people's projects without human approval. <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/CLAUDE.md">CLAUDE.md</a>
+    A fifth role name, <code>release-manager</code>, is reserved in the task format but has no instructions yet. <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/state/schema/tasks.schema.json">tasks.schema.json</a></p>
+</section>
+
+<!-- 05 HUMAN GATE -->
+<section id="gate" data-name="human gate" aria-labelledby="gate-title">
+  <p class="label sec-head"><span class="n">05</span> Where a person decides</p>
+  <h2 id="gate-title">The human gate</h2>
+  <div class="split wide-text flip" style="margin-bottom:var(--space-8)">
+    <figure class="art">
+      <svg viewBox="0 0 22 13" role="img" aria-labelledby="ga-t ga-d">
+        <title id="ga-t">Two lanes: routine work flows through, flagged work stops at a gate in front of a person</title>
+        <desc id="ga-d">In the top lane, six squares run in an unbroken row from left to right: routine changes that merge by themselves. In the bottom lane, two squares are followed by the lit bit, which has stopped in front of an upright bar. Behind the bar stands a figure: the maintainer, who decides.</desc>
+        <rect class="a-dim p" style="--i:1" x="0" y="0" width="2" height="2"/><rect class="a-dim p" style="--i:2" x="4" y="0" width="2" height="2"/><rect class="a-dim p" style="--i:3" x="8" y="0" width="2" height="2"/><rect class="a-dim p" style="--i:4" x="12" y="0" width="2" height="2"/><rect class="a-dim p" style="--i:5" x="16" y="0" width="2" height="2"/><rect class="a-dim p" style="--i:6" x="20" y="0" width="2" height="2"/>
+        <rect class="a-ink p" style="--i:8" x="0" y="9" width="2" height="2"/><rect class="a-ink p" style="--i:9" x="4" y="9" width="2" height="2"/>
+        <rect class="a-ink p" style="--i:10" x="12" y="7" width="2" height="6"/>
+        <rect class="a-ink p" style="--i:11" x="16" y="7" width="2" height="6"/><rect class="a-ink p" style="--i:12" x="16" y="4" width="2" height="2"/>
+        <rect class="a-bit p" style="--i:14" x="8" y="9" width="2" height="2"/>
+      </svg>
+      <figcaption>Top: routine changes pass straight through. Bottom: a flagged change stops at the gate and waits for a person.</figcaption>
+    </figure>
+    <div>
+      <p class="body-lg">Agents merge routine work themselves. Six kinds of change always wait for the maintainer.</p>
+      <p>The rule of thumb is written into the agents' manual: over-escalating is cheap; a wrong silent merge is not. The reviewer agent adds any label that is missing.</p>
+      <p class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/CLAUDE.md">CLAUDE.md</a> <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/docs/adr/0010-human-in-the-loop-policy.md">ADR-0010</a></p>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table class="stack">
+      <caption class="label">The six labels</caption>
+      <thead><tr><th scope="col">Label</th><th scope="col">Applies when a change…</th><th scope="col">Why a person decides</th></tr></thead>
+      <tbody>
+        <tr><th scope="row"><span class="st review">[review]</span> needs-human:dependency</th><td>adds or upgrades third-party software</td><td>Outside code becomes part of the project.</td></tr>
+        <tr><th scope="row"><span class="st review">[review]</span> needs-human:licence</th><td>touches the licence or brings in external code</td><td>Legal terms are hard to undo: relicensing needs every copyright holder's consent. <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/docs/adr/0014-licence-agpl.md">ADR-0014</a></td></tr>
+        <tr><th scope="row"><span class="st review">[review]</span> needs-human:security</th><td>touches logins, secrets, sandboxing or network exposure, or reports a security finding</td><td>A mistake here can expose more than the project.</td></tr>
+        <tr><th scope="row"><span class="st review">[review]</span> needs-human:schema</th><td>changes a stored data format</td><td>The saved state is the workspace's memory; agents plan against it. <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/README.md">README.md</a></td></tr>
+        <tr><th scope="row"><span class="st review">[review]</span> needs-human:spend</th><td>would raise cost</td><td>It runs on the maintainer's personal subscriptions. <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/docs/adr/0016-subscription-usage-policy.md">ADR-0016</a></td></tr>
+        <tr><th scope="row"><span class="st review">[review]</span> needs-human:release</th><td>prepares a release, a public announcement or any outbound action</td><td>What ships publicly is the maintainer's call. Releases are currently switched off. <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/state/workspace.yaml">workspace.yaml</a></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- 06 LIVE STATUS -->
+<section id="status" data-name="status" aria-labelledby="status-title">
+  <p class="label sec-head"><span class="n">06</span> Glass box</p>
+  <h2 id="status-title">Live status</h2>
+  <div class="split wide-text" style="margin-bottom:var(--space-8)">
+    <div>
+      <p class="body-lg">MinBit's work is public. These links always show the current state on GitHub.</p>
+      <div class="term">
+        <div class="term-bar"><span class="label">minbit status · minbit next</span><span class="label">real output, 7 dec 2026</span></div>
+<pre><span class="c">$</span> minbit status
+workspace : minbit
+mode      : UntilDone (milestone mvp-genesis)
+budget    : claude-pro · heartbeat every 2h · max 8 runs/day
+tasks     : Queued=2 InReview=1 Done=17
+<span class="c">$</span> minbit next
+no ready task in the active milestone</pre>
+      </div>
+      <p class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/core/src/main.rs">core/src/main.rs</a> <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/state/workspace.yaml">workspace.yaml</a> <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/state/tasks.yaml">tasks.yaml</a></p>
+    </div>
+    <figure class="art">
+      <svg viewBox="0 0 16 11" role="img" aria-labelledby="la-t la-d">
+        <title id="la-t">A ledger: three written lines and one new bit starting the fourth</title>
+        <desc id="la-d">Three rows, each a square followed by bars, stand for finished entries in the run ledger. Below them a single lit square starts the next line: the run happening now.</desc>
+        <rect class="a-ink p" style="--i:1" x="0" y="0" width="2" height="2"/><rect class="a-ink p" style="--i:2" x="3" y="0" width="6" height="2"/><rect class="a-ink p" style="--i:3" x="10" y="0" width="6" height="2"/>
+        <rect class="a-ink p" style="--i:4" x="0" y="3" width="2" height="2"/><rect class="a-ink p" style="--i:5" x="3" y="3" width="6" height="2"/><rect class="a-ink p" style="--i:6" x="10" y="3" width="2" height="2"/>
+        <rect class="a-ink p" style="--i:7" x="0" y="6" width="2" height="2"/><rect class="a-ink p" style="--i:8" x="3" y="6" width="6" height="2"/><rect class="a-ink p" style="--i:9" x="10" y="6" width="6" height="2"/>
+        <rect class="a-bit p" style="--i:11" x="0" y="9" width="2" height="2"/>
+      </svg>
+      <figcaption>The run ledger: one entry per run. Every run leaves a pull request, a ledger entry and a transcript link.</figcaption>
+    </figure>
+  </div>
+
+  <ul class="links">
+    <li><a href="https://github.com/MinBitOrg/minbit/issues/15"><b>Daily digest</b><span>The pinned issue the heartbeat rewrites each morning.</span></a></li>
+    <li><a href="https://github.com/MinBitOrg/minbit/pulls"><b>Open pull requests</b><span>Changes agents have proposed and not yet merged.</span></a></li>
+    <li><a href="https://github.com/MinBitOrg/minbit/pulls?q=is%3Apr+is%3Aopen+label%3A%22needs-human%3Adependency%22%2C%22needs-human%3Alicence%22%2C%22needs-human%3Asecurity%22%2C%22needs-human%3Aschema%22%2C%22needs-human%3Aspend%22%2C%22needs-human%3Arelease%22"><b>Waiting for a human</b><span>Open pull requests carrying any of the six labels.</span></a></li>
+    <li><a href="https://github.com/MinBitOrg/minbit/blob/main/state/tasks.yaml"><b>Task list</b><span>Every task, its role, milestone and status. The source of truth for progress.</span></a></li>
+    <li><a href="https://github.com/MinBitOrg/minbit/tree/main/state/ledger"><b>Run ledger</b><span>One file per agent run, grouped by month.</span></a></li>
+    <li><a href="https://github.com/MinBitOrg/minbit/actions"><b>Automated checks</b><span>Every test run, pass or fail.</span></a></li>
+  </ul>
+
+  <h3>Live today, and not yet</h3>
+  <p class="small muted">Snapshot written by hand on 7 December 2026. It will be generated from the repository later; until then the links above are the truth.</p>
+  <div class="table-wrap">
+    <table class="stack">
+      <caption class="label">What exists now versus what is planned</caption>
+      <thead><tr><th scope="col">Part</th><th scope="col">Status</th><th scope="col">Detail</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">minbit command</th><td><span class="st ok">[ok]</span> live</td><td>Status, next task, claim, lifecycle, ledger, usage, digest, reconcile, validate. <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/core/src/main.rs">core/src/main.rs</a></td></tr>
+        <tr><th scope="row">scheduled heartbeat</th><td><span class="st ok">[ok]</span> live</td><td>Runs every 2 hours since 22 November; each run is visible as a ledger entry. The schedule itself lives in the host, outside the repository. <a class="src" href="https://github.com/MinBitOrg/minbit/tree/main/state/ledger">state/ledger/</a></td></tr>
+        <tr><th scope="row">merge gate</th><td><span class="st ok">[ok]</span> live</td><td>Five required checks on the main version, applied as a repository ruleset. <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/docs/ci.md">docs/ci.md</a></td></tr>
+        <tr><th scope="row">daily digest</th><td><span class="st ok">[ok]</span> live</td><td>Pinned issue, rendered with <code>minbit digest</code>. <a class="src" href="https://github.com/MinBitOrg/minbit/issues/15">issue #15</a></td></tr>
+        <tr><th scope="row">run ledger and usage</th><td><span class="st ok">[ok]</span> live</td><td>One file per run with model and usage estimate; <code>minbit usage</code> sums the last 7 days. <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/state/schema/ledger-entry.schema.json">ledger-entry.schema.json</a></td></tr>
+        <tr><th scope="row">until-done stops itself</th><td><span class="st ok">[ok]</span> live</td><td>The workspace stops when the milestone's last task is done. <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/core/src/main.rs">core/src/main.rs</a></td></tr>
+        <tr><th scope="row">reviewer verdict as a gate</th><td><span class="st todo">[todo]</span> proposed</td><td>The reviewer role comments today; making its verdict a required check needs the maintainer. <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/docs/reviews/2026-11-17-reviewer-v1.md">reviewer-v1 review</a></td></tr>
+        <tr><th scope="row">world model v0</th><td><span class="st todo">[todo]</span> planned</td><td>Decision accepted; projects, roadmap and one file per task move into <code>state/</code> with task MB-018. <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/docs/adr/0012-world-model-representation.md">ADR-0012</a></td></tr>
+        <tr><th scope="row">this page</th><td><span class="st todo">[todo]</span> planned</td><td>Published on GitHub Pages and partly generated from <code>state/</code>: part of the <code>live</code> milestone. <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/docs/world-model/examples/roadmap.yaml">roadmap.yaml</a></td></tr>
+        <tr><th scope="row">releases</th><td><span class="st review">[review]</span> off</td><td><code>releases_allowed: false</code>. Nothing has been released. <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/state/workspace.yaml">workspace.yaml</a></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- 07 ROADMAP + PRINCIPLES -->
+<section id="roadmap" data-name="roadmap" aria-labelledby="roadmap-title">
+  <p class="label sec-head"><span class="n">07</span> Where it is going</p>
+  <h2 id="roadmap-title">Roadmap</h2>
+  <div class="split wide-text">
+    <div>
+      <ol class="phases">
+        <li><span class="n">1</span><div><h3>Genesis <span class="st run">[run]</span></h3>
+          <p>The heartbeat ships reviewed pull requests on its own. Done when CI is green with required checks enforced, the heartbeat has run unattended 22 Nov – 13 Dec with a daily digest, and every task, run and decision is written down. Check on 14 Dec 2026.</p>
+          <p class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/docs/world-model/examples/roadmap.yaml">roadmap.yaml</a> <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/genesis/README.md">genesis/README.md</a></p></div></li>
+        <li><span class="n">2</span><div><h3>Live <span class="st todo">[todo]</span></h3>
+          <p>The workspace runs continuously and shows its state: the world model in <code>state/</code>, parallel agents that no longer collide on state files, usage tracked per run, every lifecycle mode working, and this page live with its status generated from <code>state/</code>.</p>
+          <p class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/docs/world-model/examples/roadmap.yaml">roadmap.yaml</a> <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/docs/adr/0012-world-model-representation.md">ADR-0012</a></p></div></li>
+        <li><span class="n">3</span><div><h3>Multi-project <span class="st todo">[todo]</span></h3>
+          <p>Agents work on more than the workspace itself: a second project (a DuckDB / data-lake product), test and demo environments generated as code, a vendor-neutral agent backend with a non-Claude agent finishing a task, and a licence policy for open-source rewrites.</p>
+          <p class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/docs/world-model/examples/roadmap.yaml">roadmap.yaml</a></p></div></li>
+        <li><span class="n">4</span><div><h3>Open up <span class="st todo">[todo]</span></h3>
+          <p>Public launch and outside contributors: a contributor licence grant, the name and mark cleared, a release process with a first tagged release, and long-running hosting evaluated.</p>
+          <p class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/docs/world-model/examples/roadmap.yaml">roadmap.yaml</a> <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a></p></div></li>
+      </ol>
+      <p class="note" style="margin-top:var(--space-4)">Each milestone has a written definition of done. The roadmap was accepted with the world-model decision on 4 December 2026 and moves to <code>state/roadmap.yaml</code> with task MB-018. Phases also mark where MinBit is hosted: on Claude today, on environments generated as code next. <span class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/docs/adr/0012-world-model-representation.md">ADR-0012</a> <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/docs/adr/0003-hosting-phase-a-claude-native.md">ADR-0003</a></span></p>
+    </div>
+    <figure class="art">
+      <svg viewBox="-0.2 -0.2 14.4 11.4" role="img" aria-labelledby="ra-t ra-d">
+        <title id="ra-t">A staircase of four columns; only the first block is placed</title>
+        <desc id="ra-d">Four columns rise like steps: one, two, three and four squares tall, one for each roadmap phase. Only the single square of the first column is filled and lit: Genesis, in progress. The other nine squares are dashed outlines, not built yet.</desc>
+        <rect class="a-ghost p" style="--i:2" x="4" y="9" width="2" height="2"/><rect class="a-ghost p" style="--i:3" x="4" y="6" width="2" height="2"/>
+        <rect class="a-ghost p" style="--i:4" x="8" y="9" width="2" height="2"/><rect class="a-ghost p" style="--i:5" x="8" y="6" width="2" height="2"/><rect class="a-ghost p" style="--i:6" x="8" y="3" width="2" height="2"/>
+        <rect class="a-ghost p" style="--i:7" x="12" y="9" width="2" height="2"/><rect class="a-ghost p" style="--i:8" x="12" y="6" width="2" height="2"/><rect class="a-ghost p" style="--i:9" x="12" y="3" width="2" height="2"/><rect class="a-ghost p" style="--i:10" x="12" y="0" width="2" height="2"/>
+        <rect class="a-bit p" style="--i:12" x="0" y="9" width="2" height="2"/>
+      </svg>
+      <figcaption>Four milestones, one block placed: Genesis. Dashed squares are not built yet.</figcaption>
+    </figure>
+  </div>
+
+  <div class="sub">
+    <h3 id="principles">Seven principles</h3>
+    <ol class="principles">
+      <li><b>Born from one command</b> If it can't be rebuilt, it doesn't exist.</li>
+      <li><b>World model by design</b> Agents plan against explicit written state, not chat history.</li>
+      <li><b>Continuous autonomy, gated release</b> Agents merge internally; humans approve releases and flagged changes.</li>
+      <li><b>Glass box</b> Every run leaves a pull request, a ledger entry and a transcript link.</li>
+      <li><b>Cost-aware by construction</b> Budgets and kill switches are part of the core.</li>
+      <li><b>Open source first, portable always</b> Claude is the first host, not the only one.</li>
+      <li><b>Self-improvement with guardrails</b> MinBit changes itself only through pull request, review and tests.</li>
+    </ol>
+    <p class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/README.md">README.md</a> <a class="src" href="https://github.com/MinBitOrg/minbit/tree/main/docs/adr">docs/adr/</a></p>
+  </div>
+</section>
+
+<!-- 08 RUN YOUR OWN -->
+<section id="run" data-name="run your own" aria-labelledby="run-title">
+  <p class="label sec-head"><span class="n">08</span> For builders</p>
+  <h2 id="run-title">Run your own</h2>
+  <div class="split wide-text flip">
+    <figure class="art">
+      <svg viewBox="-2 -2 14 13" role="img" aria-labelledby="na-t na-d">
+        <title id="na-t">An empty construction grid with the first bit placed</title>
+        <desc id="na-d">The same grid as the mark at the top of the page, but empty: the two figures are only dashed outlines. One lit square sits at the centre. Genesis starts from a single bit.</desc>
+        <defs><pattern id="na-g" width="1" height="1" patternUnits="userSpaceOnUse"><path class="a-grid" d="M1 0H0V1"/></pattern></defs>
+        <rect x="-2" y="-2" width="14" height="13" fill="url(#na-g)"/>
+        <rect class="a-ghost p" style="--i:1" x="0" y="3" width="2" height="6"/><rect class="a-ghost p" style="--i:2" x="0" y="0" width="2" height="2"/>
+        <rect class="a-ghost p" style="--i:3" x="8" y="3" width="2" height="6"/><rect class="a-ghost p" style="--i:4" x="8" y="0" width="2" height="2"/>
+        <rect class="a-bit p" style="--i:6" x="4" y="5" width="2" height="2"/>
+      </svg>
+      <figcaption>Genesis: an empty environment, this repository, and the first bit.</figcaption>
+    </figure>
+    <div>
+      <p class="body-lg">Genesis is the written procedure that turns an empty environment plus this repository into a working workspace. The first supported host is Claude; the steps are meant to be repeatable elsewhere.</p>
+      <p class="srcs" style="margin-bottom:var(--space-4)"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/genesis/README.md">genesis/README.md</a></p>
+      <ol>
+        <li>Create a public GitHub repository and push the MinBit tree.</li>
+        <li>Allow auto-merge (squash only), delete branches on merge, and set Pages to deploy from GitHub Actions.</li>
+        <li>Apply the merge gate ruleset: pull request required, plus the <code>rust</code>, <code>state</code>, <code>portal</code>, <code>CodeRabbit</code> and <code>automerge-gate</code> checks. <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/docs/ci.md">docs/ci.md</a></li>
+        <li>Install the AI reviewers (CodeRabbit, Copilot code review).</li>
+        <li>Create the labels and seed the first tasks as issues with the two scripts in <code>scripts/</code>.</li>
+        <li>Start a session with the genesis prompt; it verifies the checklist and fixes what it can. <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/genesis/genesis-prompt.md">genesis-prompt.md</a></li>
+        <li>Schedule the heartbeat with the heartbeat prompt. <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/genesis/heartbeat-prompt.md">heartbeat-prompt.md</a></li>
+      </ol>
+      <div class="term">
+        <div class="term-bar"><span class="label">look around first</span><span class="label">needs rust</span></div>
+<pre>cd core
+cargo run -- status    <span class="c"># where is the workspace?</span>
+cargo run -- next      <span class="c"># what should an agent do now?</span></pre>
+      </div>
+      <p class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/README.md">README.md</a></p>
+    </div>
+  </div>
+
+  <div class="cards sub">
+    <article class="card">
+      <h3>Licence</h3>
+      <p><b>AGPL-3.0-or-later.</b> You may use, change and share it. If you run a modified MinBit as a network service, you must offer its source to its users. It comes “as is”, without warranty, and you are responsible for following the terms of any AI provider you connect.</p>
+      <p class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/LICENSE">LICENSE</a> <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/docs/adr/0014-licence-agpl.md">ADR-0014</a> <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/README.md">README.md</a></p>
+    </article>
+    <article class="card">
+      <h3>Contributing</h3>
+      <p><b>Outside pull requests are on hold</b> until a contributor licence grant is published. Until then, the maintainer and his agents are the only contributors. Issues are welcome: open one first. Commits will need a sign-off.</p>
+      <p class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a></p>
+    </article>
+    <article class="card">
+      <h3>All resources</h3>
+      <ul>
+        <li><a href="https://github.com/MinBitOrg/minbit">Repository</a></li>
+        <li><a href="https://github.com/MinBitOrg/minbit/issues">Issues</a></li>
+        <li><a href="https://github.com/MinBitOrg/minbit/blob/main/CLAUDE.md">Agents' operating manual</a></li>
+        <li><a href="https://github.com/MinBitOrg/minbit/tree/main/docs/adr">Decision records</a></li>
+        <li><a href="https://github.com/MinBitOrg/minbit/tree/main/state">Workspace state</a></li>
+        <li><a href="https://github.com/MinBitOrg/minbit/tree/main/portal">MinBit Portal, the stack configurator</a></li>
+      </ul>
+    </article>
+  </div>
+</section>
+
+<!-- FINALE -->
+<footer class="finale" data-name="built">
+  <img class="on-dark" src="assets/logo/minbit-mark-on-dark.svg" width="120" height="108" alt="The complete MinBit mark: two figures with a lit bit between them">
+  <img class="on-light" src="assets/logo/minbit-mark-on-light.svg" width="120" height="108" alt="The complete MinBit mark: two figures with a lit bit between them">
+  <p class="display">bit by bit</p>
+  <p class="body-lg">Small visible steps, and a person approving what ships. <span data-build-outro hidden>The mark beside this page was built while you read, one square at a time. <span class="mono">exit 0</span></span></p>
+  <div class="actions">
+    <a class="btn" href="https://github.com/MinBitOrg/minbit">Open the repository</a>
+    <a class="btn" href="#top">Back to top</a>
+  </div>
+  <div class="meta small">
+    <p><a href="https://github.com/MinBitOrg/minbit/blob/main/LICENSE">AGPL-3.0-or-later</a> · <a href="https://github.com/MinBitOrg/minbit/tree/main/site">source of this page</a> · fonts: JetBrains Mono and IBM Plex Sans, <a href="https://github.com/MinBitOrg/minbit/tree/main/site/assets/fonts">SIL Open Font License</a></p>
+    <p>Static explainer, last updated 7 December 2026. The repository is the source of truth.</p>
+  </div>
+</footer>
+
+</main>
+</div>
+</body>
+</html>

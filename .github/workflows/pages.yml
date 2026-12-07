@@ -1,0 +1,52 @@
+name: pages
+
+# Publishes the static explainer in site/ to GitHub Pages.
+# One-time human step: Settings → Pages → Source: "GitHub Actions".
+
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", "scripts/check-site.py", ".github/workflows/pages.yml"]
+  # Every PR: renaming or deleting any file the page cites must fail the link check.
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Every repo link, anchor and diagram description resolves
+        run: python3 scripts/check-site.py
+
+  deploy:
+    # Never from pull requests: only what is on main gets published.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: check
+    runs-on: ubuntu-latest
+    # Only deployments share this group, so a PR run can never replace a pending deployment.
+    concurrency:
+      group: pages-deploy
+      cancel-in-progress: false
+    # Job-level permissions replace the workflow-level ones: checkout still needs contents: read.
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4
