@@ -108,6 +108,35 @@ class DriftChecks(unittest.TestCase):
         self.assertTrue(any("main.js: colour #abcdef" in p for p in problems))
         self.assertTrue(any("colour #123 " in p for p in problems))
 
+    def test_selectors_and_comments_are_not_colours(self):
+        (self.site / "styles.css").write_text(CSS + "#bad, a:not(#ace):hover { color: var(--bit); }\n")
+        (self.site / "main.js").write_text('// was #abcdef\n/* #123456 */ var u = "https://x/#fff";\n')
+        self.assertEqual(self.colours(), [])
+
+    def test_plain_declaration_in_root_block(self):
+        (self.site / "styles.css").write_text(CSS.replace("  --rail: 184px;", "  --rail: 184px;\n  color: #ff00ff;"))
+        [p] = self.colours()
+        self.assertIn("colour #ff00ff", p)
+
+    def test_inline_script_nested_asset_and_data_attribute(self):
+        (self.site / "index.html").write_text(
+            PAGE.replace("</body>", '<i data-fill="#010101"></i><script>x = "#020202";</script></body>'))
+        (self.site / "assets" / "extra.css").write_text("b { color: #030303; }\n")
+        problems = self.colours()
+        for lit in ("#010101", "#020202", "#030303"):
+            self.assertTrue(any(lit in p for p in problems), (lit, problems))
+
+    def test_labels_removed_from_text(self):
+        (self.site / "index.html").write_text(PAGE.replace("<p>needs-human:security and needs-human:release</p>", ""))
+        [p] = self.labels()
+        self.assertIn("page text does not name: needs-human:release, needs-human:security", p)
+
+    def test_hyphenated_label(self):
+        (self.root / "state" / "workspace.yaml").write_text(WORKSPACE.replace("needs-human:release", "needs-human:release-x"))
+        (self.site / "index.html").write_text(PAGE.replace("needs-human:release", "needs-human:release-x")
+                                              .replace("needs-human%3Arelease", "needs-human%3Arelease-x"))
+        self.assertEqual(self.labels(), [])
+
     def test_logo_drift(self):
         (self.site / "assets" / "logo" / "mark.svg").write_bytes(b"<svg recoloured/>")
         (self.site / "assets" / "logo" / "extra.svg").write_bytes(b"<svg/>")

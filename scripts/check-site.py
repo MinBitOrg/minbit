@@ -34,10 +34,14 @@ from urllib.parse import unquote, urlparse
 ROOT = Path(__file__).resolve().parent.parent
 SITE = ROOT / "site"
 REPO_LINK = re.compile(r"^https://github\.com/MinBitOrg/minbit/(?:blob|tree)/main/(.+)$")
-LABEL = re.compile(r"needs-human:([a-z]+)")
-# A hex colour, not followed by more name characters (so "#bed-rock" or "#faces" do not count).
-HEX = re.compile(r"#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])")
+LABEL = re.compile(r"needs-human:([a-z0-9]+(?:-[a-z0-9]+)*)")
+# A hex colour, not followed by more name characters (so "#bed-rock" or "#faces" do not count) and
+# not a URL fragment, an id after a word or an entity ("/#fff", "a#bad", "&#123").
+HEX = re.compile(r"(?<![\w/&])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])")
 FUNC_COLOUR = re.compile(r"\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(", re.IGNORECASE)
+# CSS declaration values (after "prop:", up to ";" or "}"), so "#abc {" selectors are not read as colours.
+CSS_DECL_VALUE = re.compile(r":(?!:)\s*([^;{}]+)(?=[;}])")
+JS_COMMENT = re.compile(r"/\*.*?\*/|(?<![:\\\w\"'])//[^\n]*", re.DOTALL)
 # Attributes whose values are references or names, never colours.
 NON_COLOUR_ATTRS = {"id", "class", "for", "name", "rel", "type", "action", "alt", "title"}
 
@@ -67,7 +71,7 @@ class Page(HTMLParser):
                 key in NON_COLOUR_ATTRS
                 or key.endswith("href")
                 or key.endswith("src")
-                or key.startswith(("aria-", "data-"))
+                or key.startswith("aria-")
             ):
                 self.colour_values.append((self.getpos()[0], value))
         if tag == "img" and "alt" not in a:
@@ -79,8 +83,10 @@ class Page(HTMLParser):
 
     def handle_data(self, data):
         if self._tag == "style":
-            self.colour_values.append((self.getpos()[0], data))
-        elif self._tag != "script":
+            self.colour_values.append((self.getpos()[0], css_values(data)))
+        elif self._tag == "script":
+            self.colour_values.append((self.getpos()[0], JS_COMMENT.sub("", data)))
+        else:
             self.text.append(data)
         if self._svg is not None and self._in:
             self._svg[self._in] += data
@@ -156,6 +162,12 @@ def brand_colours(tokens_path: Path) -> dict[str, dict[str, str]]:
     return themes
 
 
+def css_values(css: str) -> str:
+    """Only the declaration values of a stylesheet (comments and selectors dropped)."""
+    css = CSS_COMMENT.sub("", css)
+    return "\n".join(m.group(1) for m in CSS_DECL_VALUE.finditer(css))
+
+
 def is_colour(value: str) -> bool:
     return bool(HEX.fullmatch(value.strip()) or FUNC_COLOUR.match(value.strip()))
 
@@ -195,17 +207,21 @@ def check_colours(css_path: Path, tokens_path: Path, pages: dict[Path, Page]) ->
             if var not in brand.get(theme, {}) and is_colour(value):
                 problems.append(f"{name}: {theme} --{var}: {value} is not a colour token in {tokens_name}")
 
-    # Literals outside the two token blocks: allowed only if they are brand colours.
+    # Every other colour value (outside the token declarations checked above, including plain
+    # declarations inside the :root blocks) must be a brand colour.
+    spans = [(b.start(1) + m.start(), b.start(1) + m.end())
+             for b in blocks.values() if b for m in CSS_VAR.finditer(b.group(1))]
     rest = css
-    for block in sorted((b for b in blocks.values() if b), key=lambda b: b.start(), reverse=True):
-        rest = rest[: block.start()] + "\n" * block.group(0).count("\n") + rest[block.end():]
-    found = [(name, lit) for lit in colour_literals(rest)]
-    for other in sorted(SITE.glob("*.css")):
+    for start, end in sorted(spans, reverse=True):
+        rest = rest[:start] + rest[end:]
+    found = [(name, lit) for lit in colour_literals(css_values(rest))]
+    for other in sorted(SITE.rglob("*.css")):
         if other != css_path:
-            text = CSS_COMMENT.sub("", other.read_text(encoding="utf-8"))
+            text = css_values(other.read_text(encoding="utf-8"))
             found += [(other.relative_to(ROOT), lit) for lit in colour_literals(text)]
-    for js in sorted(SITE.glob("*.js")):
-        found += [(js.relative_to(ROOT), lit) for lit in colour_literals(js.read_text(encoding="utf-8"))]
+    for js in sorted(SITE.rglob("*.js")):
+        text = JS_COMMENT.sub("", js.read_text(encoding="utf-8"))
+        found += [(js.relative_to(ROOT), lit) for lit in colour_literals(text)]
     for page_path, page in pages.items():
         for line, value in page.colour_values:
             found += [(f"{page_path.relative_to(ROOT)} line {line}", lit) for lit in colour_literals(value)]
@@ -269,11 +285,10 @@ def check_labels(workspace_path: Path, pages: dict[Path, Page]) -> list[str]:
                 f"{where} names labels not in {ws}: " + ", ".join(f"needs-human:{e}" for e in extra)
             )
 
+    # The page text must name every label, even if it names none (the table was removed).
+    compare("site/ page text", {l for page in pages.values() for l in LABEL.findall(" ".join(page.text))})
     for page_path, page in pages.items():
         name = page_path.relative_to(ROOT)
-        named = set(LABEL.findall(" ".join(page.text)))
-        if named:
-            compare(f"{name}: the page text", named)
         for link in page.links:
             in_link = set(LABEL.findall(unquote(link)))
             if len(in_link) > 1:  # a link that lists the labels (a PR search) must list all of them
