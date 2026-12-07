@@ -56,7 +56,8 @@ logos or the six labels drift from `brand/` and `state/workspace.yaml`, can stil
 
 Proposal for the maintainer (it changes the ruleset, so only you can apply it):
 
-1. Rename the job from `check` to `site`, so the required context is unambiguous.
+1. Rename the job from `check` to `site`, so the required context is unambiguous, and change
+   `deploy`'s `needs: check` to `needs: site` in the same edit.
 2. Add `{"context": "site", "integration_id": 15368}` to `.github/rulesets/main.json` and add a
    `site` row to the table above, in one `needs-human:security` PR; then re-apply the ruleset.
 

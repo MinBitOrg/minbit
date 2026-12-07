@@ -39,6 +39,27 @@ LABEL = re.compile(r"needs-human:([a-z0-9]+(?:-[a-z0-9]+)*)")
 # not a URL fragment, an id after a word or an entity ("/#fff", "a#bad", "&#123").
 HEX = re.compile(r"(?<![\w/&])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])")
 FUNC_COLOUR = re.compile(r"\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(", re.IGNORECASE)
+# CSS named colours. Checked in CSS values only: in JS strings or HTML they are ordinary words.
+NAMED_COLOURS = frozenset("""
+aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet
+brown burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue
+darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange
+darkorchid darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey darkturquoise
+darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia
+gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory
+khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan
+lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue
+lightslategray lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon
+mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen mediumslateblue
+mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream mistyrose moccasin
+navajowhite navy oldlace olive olivedrab orange orangered orchid palegoldenrod palegreen
+paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple rebeccapurple red
+rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue slateblue
+slategray slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet wheat white
+whitesmoke yellow yellowgreen
+""".split())
+NAMED_COLOUR = re.compile(r"(?<![\w-])(" + "|".join(sorted(NAMED_COLOURS, key=len, reverse=True)) + r")(?![\w-])",
+                          re.IGNORECASE)
 # CSS declaration values (after "prop:", up to ";" or "}"), so "#abc {" selectors are not read as colours.
 CSS_DECL_VALUE = re.compile(r":(?!:)\s*([^;{}]+)(?=[;}])")
 JS_COMMENT = re.compile(r"/\*.*?\*/|(?<![:\\\w\"'])//[^\n]*", re.DOTALL)
@@ -169,7 +190,13 @@ def css_values(css: str) -> str:
 
 
 def is_colour(value: str) -> bool:
-    return bool(HEX.fullmatch(value.strip()) or FUNC_COLOUR.match(value.strip()))
+    v = value.strip()
+    return bool(HEX.fullmatch(v) or FUNC_COLOUR.match(v) or v.lower() in NAMED_COLOURS)
+
+
+def css_colour_literals(values: str) -> list[str]:
+    """colour_literals plus named colours, for CSS declaration values (from css_values)."""
+    return colour_literals(values) + [m.group(0) for m in NAMED_COLOUR.finditer(values)]
 
 
 def colour_literals(text: str) -> list[str]:
@@ -214,11 +241,17 @@ def check_colours(css_path: Path, tokens_path: Path, pages: dict[Path, Page]) ->
     rest = css
     for start, end in sorted(spans, reverse=True):
         rest = rest[:start] + rest[end:]
-    found = [(name, lit) for lit in colour_literals(css_values(rest))]
+    # A brand token redefined outside its checked block (a later :root, a selector) would override
+    # the checked value.
+    for m in CSS_VAR.finditer(rest):
+        if any(m.group(1) in theme for theme in brand.values()):
+            line = rest.count("\n", 0, m.start()) + 1
+            problems.append(f"{name} line {line}: --{m.group(1)} is redefined outside the two token blocks")
+    found = [(name, lit) for lit in css_colour_literals(css_values(rest))]
     for other in sorted(SITE.rglob("*.css")):
         if other != css_path:
             text = css_values(other.read_text(encoding="utf-8"))
-            found += [(other.relative_to(ROOT), lit) for lit in colour_literals(text)]
+            found += [(other.relative_to(ROOT), lit) for lit in css_colour_literals(text)]
     for js in sorted(SITE.rglob("*.js")):
         text = JS_COMMENT.sub("", js.read_text(encoding="utf-8"))
         found += [(js.relative_to(ROOT), lit) for lit in colour_literals(text)]
@@ -254,7 +287,7 @@ def escalation_labels(workspace_path: Path) -> list[str]:
     key_indent: int | None = None
     for raw in workspace_path.read_text(encoding="utf-8").splitlines():
         line = raw.split(" #")[0].rstrip()
-        if not line.strip():
+        if not line.strip() or line.lstrip().startswith("#"):
             continue
         indent = len(line) - len(line.lstrip())
         if key_indent is None:

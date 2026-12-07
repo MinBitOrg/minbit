@@ -137,6 +137,26 @@ class DriftChecks(unittest.TestCase):
                                               .replace("needs-human%3Arelease", "needs-human%3Arelease-x"))
         self.assertEqual(self.labels(), [])
 
+    def test_named_colours_in_css(self):
+        css = CSS.replace("  --rail: 184px;", "  --rail: 184px;\n  --extra: Red;") + "p { border: 1px solid tomato; }\n"
+        (self.site / "styles.css").write_text(css)
+        problems = self.colours()
+        self.assertTrue(any("--extra: red is not a colour token" in p for p in problems), problems)
+        self.assertTrue(any("colour tomato" in p for p in problems), problems)
+        (self.site / "main.js").write_text('label.textContent = "red";\n')  # a word in JS is not a colour
+        (self.site / "styles.css").write_text(CSS)
+        self.assertEqual(self.colours(), [])
+
+    def test_token_redefined_outside_blocks(self):
+        (self.site / "styles.css").write_text(CSS + ":root { --bit: #0b0f0e; }\n")
+        [p] = self.colours()
+        self.assertIn("--bit is redefined outside the two token blocks", p)
+
+    def test_workspace_comment_lines_are_skipped(self):
+        (self.root / "state" / "workspace.yaml").write_text(
+            WORKSPACE.replace("  - 'needs-human:release'", "# a note\n    # another\n  - 'needs-human:release'"))
+        self.assertEqual(self.labels(), [])
+
     def test_logo_drift(self):
         (self.site / "assets" / "logo" / "mark.svg").write_bytes(b"<svg recoloured/>")
         (self.site / "assets" / "logo" / "extra.svg").write_bytes(b"<svg/>")
