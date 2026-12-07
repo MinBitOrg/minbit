@@ -1,0 +1,1 @@
+{"ts":"2026-12-07T15:21:21+01:00","task":"MB-025","session":"https://claude.ai/code/session_01HiwMvoU59aXY3LXwVQTDAs","outcome":"pr_opened","summary":"Digest lists PRs merged without any AI review (--merged + scripts/merged-reviews.sh) (#83)","pr":"https://github.com/MinBitOrg/minbit/pull/83","model":"claude-opus-5-5","usage_estimate":"medium"}
