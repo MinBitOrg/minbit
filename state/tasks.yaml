@@ -264,9 +264,10 @@ tasks:
   milestone: live
   depends_on:
   - MB-018
-  labels: []
+  labels:
+  - needs-human:release
 - id: MB-030
-  title: 'pages.yml: build core/ and deploy the output of minbit site, so the page is regenerated on every push to main and once a day (layer 1)'
+  title: 'pages.yml: build core/ and deploy the output of minbit site; remove the push path filter so every push to main redeploys, and add a daily schedule (layer 1)'
   role: builder
   status: queued
   priority: 2
@@ -275,6 +276,7 @@ tasks:
   - MB-029
   labels:
   - needs-human:security
+  - needs-human:release
 - id: MB-031
   title: 'minbit site draws the two progress pictures as block-art SVG with title and desc: one square per task by milestone, lit when done; one square per run from the ledger, titled with its status word (layer 1)'
   role: builder
@@ -283,7 +285,8 @@ tasks:
   milestone: live
   depends_on:
   - MB-029
-  labels: []
+  labels:
+  - needs-human:release
 - id: MB-032
   title: 'check-site.py drift checks: site colours equal brand/tokens.json, site logos equal brand/logo/, the six labels equal state/workspace.yaml; add --cited to list the repo files the page cites; propose making the check job required (layer 2)'
   role: builder
@@ -293,7 +296,7 @@ tasks:
   depends_on: []
   labels: []
 - id: MB-033
-  title: 'Heartbeat docs sync: after reconcile, queue one builder task per merged PR that changed a file from check-site.py --cited or docs/ without touching site/; once a week the reviewer role audits the page (new section in roles/reviewer.md) and reports in the digest (layer 3)'
+  title: 'Heartbeat docs sync, idempotent: for each PR merged in the last 7 days that changed a file from check-site.py --cited or docs/ without touching site/, queue "site: refresh after #N" unless a task with that title exists; once a week the reviewer role audits the page (new section in roles/reviewer.md) and files each finding as a "site: ..." task (layer 3)'
   role: builder
   status: queued
   priority: 2

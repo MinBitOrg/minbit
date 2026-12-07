@@ -11,7 +11,7 @@ against.
 | [`logo/`](logo/) | `i▪i` mark and lockup, on dark and on light, and the favicon | `project/assets/Logo/` |
 
 Copied on 7 December 2026, byte for byte (sha256 of `tokens.json` starts `73ae1b33`).
-`GUIDE.md` lists more logo files than are here (stacked, wordmark, one-colour, avatar); only the
+Where `GUIDE.md` says `assets/Logo/`, read `brand/logo/`. It also lists more logo files than are here (stacked, wordmark, one-colour, avatar); only the
 ones the site uses were copied. Ask the maintainer for the others.
 
 Rules:

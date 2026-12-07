@@ -55,22 +55,27 @@ MB-035 build them (milestone `live`).
 |---|---|---|---|
 | **1. Generated** | Every deploy: each merge to `main` plus once a day | `pages.yml` runs `minbit site` (no agent, no tokens) | Status table, task counts per milestone, last runs, roadmap with definitions of done, and two progress pictures drawn from `state/` |
 | **2. Checked** | Every PR | CI (`check-site.py`) | Every `src:` link resolves; diagrams have text; colours and logos match `brand/`; the six labels match `state/workspace.yaml` |
-| **3. Reviewed** | After a merged PR changes a file the page cites (the heartbeat queues a task); and once a week | Builder task per change; weekly docs audit by the reviewer role | Hand-written text: claims, plain language, pictures still telling the truth |
+| **3. Reviewed** | After a merged PR changes a file the page cites (the heartbeat queues a task); and once a week | Builder task per change; weekly docs audit by the reviewer role, which files its findings as tasks | Hand-written text: claims, plain language, pictures still telling the truth |
 
 ### Rules for each layer
 
 - **Generated parts** sit between `<!-- minbit:NAME -->` and `<!-- /minbit:NAME -->` markers in
-  `index.html`. The committed text between the markers is a dated fallback; the deploy replaces it.
+  `index.html`; today: `cli`, `status` and `roadmap`. The committed text between the markers is a
+  dated fallback; the deploy replaces it. MB-029 adds markers for any new generated block.
   Generated output is never committed, so parallel agent PRs cannot conflict on it.
 - **Progress pictures** use the image plan's block-art rules: one square per task, grouped by
   milestone, lit when done; one square per run from the ledger, with its status word as the
   square's title. Nothing else is lit `bit` green.
+- **Queueing refresh tasks is idempotent.** Each heartbeat looks at PRs merged in the last 7 days
+  (not at reconcile changes), and queues `site: refresh after #N` only if no task with that title
+  exists. A crashed or overlapping run therefore neither loses nor duplicates work.
 - **A doc refresh task** changes only the sections whose sources changed, keeps every claim
   linked, separates what exists from what is planned, and updates the dates it touches.
 - **The weekly audit** reads the page top to bottom on a 360 px screen, checks each claim against
-  its source, and lists problems as tasks. It reports in the digest under *Usage notes*. It never
-  edits the page itself.
-- **Approval:** today every change to `site/` carries `needs-human:release`. Whether factual
+  its source, and files each problem as a task titled `site: …` (same deduplication by title). The
+  digest then shows them like any other task. The audit never edits the page itself.
+- **Approval:** today every change to `site/` and to what the deployed page shows carries
+  `needs-human:release`; the site tasks carry it in `state/tasks.yaml` too. Whether factual
   refreshes and generated parts may merge without the maintainer is an open decision (MB-035).
 
 ### Docs published with the site

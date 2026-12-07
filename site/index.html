@@ -378,14 +378,17 @@
     <div>
       <p class="body-lg">MinBit's work is public. These links always show the current state on GitHub.</p>
       <div class="term">
-        <div class="term-bar"><span class="label">minbit status · minbit next</span><span class="label">real output, 7 dec 2026</span></div>
+        <div class="term-bar"><span class="label">minbit status · minbit next</span><span class="label">real output, 7 dec 2026 · long lines scroll</span></div>
+<!-- minbit:cli -->
 <pre><span class="c">$</span> minbit status
 workspace : minbit
 mode      : UntilDone (milestone live)
+reason    : mvp-genesis complete; maintainer chose to continue on milestone live (5 Dec 2026)
 budget    : claude-pro · heartbeat every 2h · max 8 runs/day
 tasks     : Queued=14 Done=18
 <span class="c">$</span> minbit next
-MB-028 [builder] p1 — Automerge gate fails closed</pre>
+MB-028 [builder] p1 — Automerge gate fails closed: an agent PR auto-merges only if CodeRabbit actually reviewed it or another AI review (Sourcery) succeeded; rate-limited alone is not enough</pre>
+<!-- /minbit:cli -->
       </div>
       <p class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/core/src/main.rs">core/src/main.rs</a> <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/state/workspace.yaml">workspace.yaml</a> <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/state/tasks.yaml">tasks.yaml</a></p>
     </div>
@@ -412,11 +415,12 @@ MB-028 [builder] p1 — Automerge gate fails closed</pre>
   </ul>
 
   <h3>Live today, and not yet</h3>
-  <p class="small muted">Snapshot written by hand on 7 December 2026. It will be generated from the repository later; until then the links above are the truth.</p>
+  <p class="small muted">Snapshot written by hand on 7 December 2026. Task MB-029 will generate it from the repository; until then the links above are the truth.</p>
   <div class="table-wrap">
     <table class="stack">
       <caption class="label">What exists now versus what is planned</caption>
       <thead><tr><th scope="col">Part</th><th scope="col">Status</th><th scope="col">Detail</th></tr></thead>
+      <!-- minbit:status -->
       <tbody>
         <tr><th scope="row">minbit command</th><td><span class="st ok">[ok]</span> live</td><td>Status, next task, claim, lifecycle, ledger, usage, digest, reconcile, validate. <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/core/src/main.rs">core/src/main.rs</a></td></tr>
         <tr><th scope="row">scheduled heartbeat</th><td><span class="st ok">[ok]</span> live</td><td>Runs every 2 hours since 22 November; each run is visible as a ledger entry. The schedule itself lives in the host, outside the repository. <a class="src" href="https://github.com/MinBitOrg/minbit/tree/main/state/ledger">state/ledger/</a></td></tr>
@@ -430,6 +434,7 @@ MB-028 [builder] p1 — Automerge gate fails closed</pre>
         <tr><th scope="row">page generated from state</th><td><span class="st todo">[todo]</span> planned</td><td>Status, progress pictures and roadmap drawn from <code>state/</code> at every deploy: tasks MB-029 to MB-031. <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/site/README.md">site/README.md</a></td></tr>
         <tr><th scope="row">releases</th><td><span class="st review">[review]</span> off</td><td><code>releases_allowed: false</code>. Nothing has been released. <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/state/workspace.yaml">workspace.yaml</a></td></tr>
       </tbody>
+      <!-- /minbit:status -->
     </table>
   </div>
 </section>
@@ -440,13 +445,14 @@ MB-028 [builder] p1 — Automerge gate fails closed</pre>
   <h2 id="roadmap-title">Roadmap</h2>
   <div class="split wide-text">
     <div>
+      <!-- minbit:roadmap -->
       <ol class="phases">
-        <li><span class="n">1</span><div><h3>Genesis <span class="st run">[run]</span></h3>
-          <p>The heartbeat ships reviewed pull requests on its own. Done when CI is green with required checks enforced, the heartbeat has run unattended 22 Nov – 13 Dec with a daily digest, and every task, run and decision is written down. Check on 14 Dec 2026.</p>
+        <li><span class="n">1</span><div><h3>Genesis <span class="st warn">[warn]</span> check pending</h3>
+          <p>The heartbeat ships reviewed pull requests on its own. All its tasks are done; the definition of done is checked on 14 Dec 2026: CI green with required checks enforced, the heartbeat run unattended 22 Nov – 13 Dec with a daily digest, and every task, run and decision written down.</p>
           <p class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/docs/world-model/examples/roadmap.yaml">roadmap.yaml</a> <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/genesis/README.md">genesis/README.md</a></p></div></li>
-        <li><span class="n">2</span><div><h3>Live <span class="st todo">[todo]</span></h3>
-          <p>The workspace runs continuously and shows its state: the world model in <code>state/</code>, parallel agents that no longer collide on state files, usage tracked per run, every lifecycle mode working, and this page live with its status generated from <code>state/</code>.</p>
-          <p class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/docs/world-model/examples/roadmap.yaml">roadmap.yaml</a> <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/docs/adr/0012-world-model-representation.md">ADR-0012</a></p></div></li>
+        <li><span class="n">2</span><div><h3>Live <span class="st run">[run]</span></h3>
+          <p>In progress since 5 December. The workspace runs continuously and shows its state: the world model in <code>state/</code>, parallel agents that no longer collide on state files, usage tracked per run, every lifecycle mode working, and this page live with its status generated from <code>state/</code>.</p>
+          <p class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/docs/world-model/examples/roadmap.yaml">roadmap.yaml</a> <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/state/workspace.yaml">workspace.yaml</a></p></div></li>
         <li><span class="n">3</span><div><h3>Multi-project <span class="st todo">[todo]</span></h3>
           <p>Agents work on more than the workspace itself: a second project (a DuckDB / data-lake product), test and demo environments generated as code, a vendor-neutral agent backend with a non-Claude agent finishing a task, and a licence policy for open-source rewrites.</p>
           <p class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/docs/world-model/examples/roadmap.yaml">roadmap.yaml</a></p></div></li>
@@ -454,6 +460,7 @@ MB-028 [builder] p1 — Automerge gate fails closed</pre>
           <p>Public launch and outside contributors: a contributor licence grant, the name and mark cleared, a release process with a first tagged release, and long-running hosting evaluated.</p>
           <p class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/docs/world-model/examples/roadmap.yaml">roadmap.yaml</a> <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a></p></div></li>
       </ol>
+      <!-- /minbit:roadmap -->
       <p class="note" style="margin-top:var(--space-4)">Each milestone has a written definition of done. The roadmap was accepted with the world-model decision on 4 December 2026 and moves to <code>state/roadmap.yaml</code> with task MB-018. Phases also mark where MinBit is hosted: on Claude today, on environments generated as code next. <span class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/docs/adr/0012-world-model-representation.md">ADR-0012</a> <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/docs/adr/0003-hosting-phase-a-claude-native.md">ADR-0003</a></span></p>
     </div>
     <figure class="art">
@@ -465,7 +472,7 @@ MB-028 [builder] p1 — Automerge gate fails closed</pre>
         <rect class="a-ghost p" style="--i:7" x="12" y="9" width="2" height="2"/><rect class="a-ghost p" style="--i:8" x="12" y="6" width="2" height="2"/><rect class="a-ghost p" style="--i:9" x="12" y="3" width="2" height="2"/><rect class="a-ghost p" style="--i:10" x="12" y="0" width="2" height="2"/>
         <rect class="a-bit p" style="--i:12" x="0" y="9" width="2" height="2"/>
       </svg>
-      <figcaption>Four milestones, one block placed: Genesis. Dashed squares are not built yet.</figcaption>
+      <figcaption>Four milestones. The first block is placed: Genesis, waiting for its final check. Live is being built now; dashed squares are not built yet.</figcaption>
     </figure>
   </div>
 
