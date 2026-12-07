@@ -457,9 +457,16 @@ impl MergedPr {
 /// Parse merged-PR objects from JSON: one array, or several arrays back to back.
 pub fn parse_merged_prs(json: &str) -> Result<Vec<MergedPr>> {
     let mut prs = Vec::new();
+    let mut pages = 0;
     for page in serde_json::Deserializer::from_str(json).into_iter::<Vec<MergedPr>>() {
         prs.extend(page.context("parsing merged-PR JSON (expected arrays of PR objects)")?);
+        pages += 1;
     }
+    // An empty file would otherwise read as "no unreviewed merges".
+    anyhow::ensure!(
+        pages > 0,
+        "merged-PR JSON is empty (expected at least one array)"
+    );
     Ok(prs)
 }
 
@@ -2066,6 +2073,11 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
            "check_runs":[]}
         ]"#;
         let merged = parse_merged_prs(json).unwrap();
+        assert!(
+            parse_merged_prs("  \n").is_err(),
+            "empty input must not mean none"
+        );
+        assert!(parse_merged_prs("[]").unwrap().is_empty());
         let since = DateTime::parse_from_rfc3339("2026-12-05T00:00:00Z").unwrap();
         let md = s.digest(&[], since, Some(&merged));
         assert!(

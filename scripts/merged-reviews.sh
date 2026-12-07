@@ -24,11 +24,19 @@ done
 echo '['
 first=1
 while IFS='|' read -r url merged sha; do
-  runs=$(gh api "repos/$REPO/commits/$sha/check-runs?filter=all&per_page=100" \
-    --jq '[.check_runs[] | {name, conclusion, app: {id: .app.id}, output: {summary: .output.summary}}]')
+  # Every page of check runs, so a review beyond the first 100 runs still counts.
+  runs='[]'
+  cpage=1
+  while :; do
+    cbatch=$(gh api "repos/$REPO/commits/$sha/check-runs?filter=all&per_page=100&page=$cpage" \
+      --jq '[.check_runs[] | {name, conclusion, app: {id: .app.id}, output: {summary: .output.summary}}]')
+    runs=$(jq -c --argjson b "$cbatch" '. + $b' <<<"$runs")
+    [ "$(jq length <<<"$cbatch")" -lt 100 ] && break
+    cpage=$((cpage + 1))
+  done
   [ $first -eq 1 ] || echo ','
   first=0
   jq -cn --arg u "$url" --arg m "$merged" --argjson r "$runs" \
     '{html_url: $u, merged_at: $m, check_runs: $r}'
-done <"$rows"
+done < <(sort -u "$rows")  # a PR updated mid-scan can appear on two pages
 echo ']'
