@@ -185,13 +185,14 @@ tasks:
 - id: MB-018
   title: 'World model v0: one file per task (state/tasks/), add projects.yaml and roadmap.yaml, extend validate'
   role: builder
-  status: queued
+  status: in_progress
   priority: 2
   milestone: live
   depends_on:
   - MB-012
   labels:
   - needs-human:schema
+  claimed_by: https://claude.ai/code/session_01HiwMvr9tMVvvvG5fXGEbQH
 - id: MB-019
   title: 'Heartbeat: move the integrator steps into genesis/heartbeat-prompt.md and handle a stalled gate (all checks green but blocked → update the PR branch) and a startup_failure (report, never rerun)'
   role: builder
