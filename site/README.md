@@ -61,9 +61,16 @@ MB-035 build them (milestone `live`).
 ### Rules for each layer
 
 - **Generated parts** sit between `<!-- minbit:NAME -->` and `<!-- /minbit:NAME -->` markers in
-  `index.html`; today: `cli`, `status` and `roadmap`. The committed text between the markers is a
-  dated fallback; the deploy replaces it. MB-029 adds markers for any new generated block.
-  Generated output is never committed, so parallel agent PRs cannot conflict on it.
+  `index.html`: `cli` (`minbit status` and `minbit next`), `status` (rows derived from
+  `state/workspace.yaml`, the task list and the ledger; the hand-written rows below it are not
+  generated), `runs` (last five ledger entries) and `roadmap` (each milestone with its definition
+  of done and task counts). The committed text between the markers is a dated fallback; the deploy
+  replaces it. Generated output is never committed, so parallel agent PRs cannot conflict on it.
+- **The generator** is `minbit site --out <dir>` (`core/src/site.rs`): it copies `site/` to a new
+  or empty directory and fills the blocks there; `site/` itself is never changed. It fails, and
+  writes nothing, on a marker it does not know, a block without a marker, or an unclosed marker.
+  Text from `state/` is HTML-escaped and only links to this repository's PRs are kept.
+  Preview: `cd core && cargo run -q -- site --out /tmp/site && python3 -m http.server -d /tmp/site`.
 - **Progress pictures** use the image plan's block-art rules, including at most one lit bit per
   picture. Tasks: one square per task, grouped by milestone; done = `ink`, queued = dashed
   outline, and the single `bit` square is the task in progress (or the latest done). Runs: one
@@ -97,7 +104,7 @@ that needs a Markdown dependency, is a proposal task (MB-034). Until then, links
 packages v5.3.0), under the SIL Open Font License 1.1; licence texts sit next to them. They are
 self-hosted so the page makes no request to any other site.
 
-The "Live today" table, the terminal sample and the roadmap section are hand-written, dated snapshots
-(last: 7 December 2026) until layer 1 replaces them; the roadmap follows
-`docs/world-model/examples/roadmap.yaml`. Generating it from `state/` is a proposed
-follow-up (`minbit site`).
+The fallbacks in the generated blocks (terminal sample, roadmap, part of the "Live today" table)
+are hand-written, dated snapshots (last: 7 December 2026). `minbit site` (MB-029) can generate
+them from `state/`, but until MB-030 the deploy publishes `site/` as is, so the fallbacks are what
+the public page shows.
