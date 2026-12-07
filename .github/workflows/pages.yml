@@ -22,7 +22,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Every repo link, anchor and diagram description resolves
+      - name: The checker's own tests
+        run: python3 -m unittest discover -s scripts -p 'test_*.py'
+      - name: Links, anchors, diagram text, brand colours, logos and labels match the repo
         run: python3 scripts/check-site.py
 
   deploy:

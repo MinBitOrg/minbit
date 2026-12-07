@@ -18,5 +18,5 @@ Rules:
 
 - Change the design system first, then copy the files here. Never edit these files by hand.
 - Changes here are `needs-human:release`: they change how MinBit looks in public.
-- `site/styles.css` mirrors `tokens.json`; `site/assets/logo/` mirrors `logo/`. Drift checks
-  are task MB-032.
+- `site/styles.css` mirrors `tokens.json`; `site/assets/logo/` mirrors `logo/`.
+  `scripts/check-site.py` fails every PR where they drift (colour tokens and literals, logo bytes).

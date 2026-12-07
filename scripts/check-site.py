@@ -2,15 +2,29 @@
 """Check the explainer site in site/ against the repository.
 
 The site's rule is "every factual claim links to the repo file it comes from".
-This keeps those links honest when files move. It fails (exit 1) if:
+This keeps those links honest when files move, and keeps the page's look and labels in
+step with their sources (layer 2 in site/README.md). It fails (exit 1) if:
   - a link to github.com/MinBitOrg/minbit/(blob|tree)/main/<path> names a path that is not in the repo
   - an in-page #anchor has no matching id
   - a local asset (href/src without a scheme, or url() in a stylesheet) is missing
   - an <svg role="img"> has no non-empty <title> and <desc> (the diagram's text alternative)
   - an <img> has no alt attribute
+  - colours drift from brand/tokens.json: a colour token in styles.css (dark :root block or the
+    prefers-color-scheme: light block) is missing or differs, a colour variable there is not a
+    brand token, or a colour literal anywhere in site/ (CSS, JS, HTML attributes) is not a brand
+    colour
+  - a file in site/assets/logo/ is not byte-identical to the file of the same name in brand/logo/
+  - the needs-human:* labels the page names (in its text, and in any link that lists them) are not
+    exactly guardrails.escalation_labels in state/workspace.yaml
 
-Usage: python3 scripts/check-site.py     (standard library only)
+Usage:
+  python3 scripts/check-site.py            run every check
+  python3 scripts/check-site.py --cited    print the repo paths the pages link to, one per line
+                                           (directories end in "/"), and run no checks
+Standard library only.
 """
+import argparse
+import json
 import re
 import sys
 from html.parser import HTMLParser
@@ -20,6 +34,12 @@ from urllib.parse import unquote, urlparse
 ROOT = Path(__file__).resolve().parent.parent
 SITE = ROOT / "site"
 REPO_LINK = re.compile(r"^https://github\.com/MinBitOrg/minbit/(?:blob|tree)/main/(.+)$")
+LABEL = re.compile(r"needs-human:([a-z]+)")
+# A hex colour, not followed by more name characters (so "#bed-rock" or "#faces" do not count).
+HEX = re.compile(r"#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])")
+FUNC_COLOUR = re.compile(r"\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(", re.IGNORECASE)
+# Attributes whose values are references or names, never colours.
+NON_COLOUR_ATTRS = {"id", "class", "for", "name", "rel", "type", "action", "alt", "title"}
 
 
 class Page(HTMLParser):
@@ -28,16 +48,28 @@ class Page(HTMLParser):
         self.ids: set[str] = set()
         self.links: list[str] = []
         self.problems: list[str] = []
+        self.text: list[str] = []
+        self.colour_values: list[tuple[int, str]] = []  # (line, attribute value or <style> text)
         self._svg: dict | None = None
         self._in: str | None = None  # "title" or "desc" while inside one, in an svg
+        self._tag: str | None = None
 
     def handle_starttag(self, tag, attrs):
+        self._tag = tag
         a = dict(attrs)
         if a.get("id"):
             self.ids.add(a["id"])
         for key in ("href", "src"):
             if a.get(key):
                 self.links.append(a[key])
+        for key, value in attrs:
+            if value and not (
+                key in NON_COLOUR_ATTRS
+                or key.endswith("href")
+                or key.endswith("src")
+                or key.startswith(("aria-", "data-"))
+            ):
+                self.colour_values.append((self.getpos()[0], value))
         if tag == "img" and "alt" not in a:
             self.problems.append(f"<img src={a.get('src')!r}> has no alt text")
         if tag == "svg" and a.get("role") == "img":
@@ -46,10 +78,15 @@ class Page(HTMLParser):
             self._in = tag
 
     def handle_data(self, data):
+        if self._tag == "style":
+            self.colour_values.append((self.getpos()[0], data))
+        elif self._tag != "script":
+            self.text.append(data)
         if self._svg is not None and self._in:
             self._svg[self._in] += data
 
     def handle_endtag(self, tag):
+        self._tag = None
         if tag in ("title", "desc"):
             self._in = None
         if tag == "svg" and self._svg is not None:
@@ -59,14 +96,23 @@ class Page(HTMLParser):
             self._svg = None
 
 
-def check(page_path: Path) -> list[str]:
+def parse(page_path: Path) -> Page:
     page = Page()
     page.feed(page_path.read_text(encoding="utf-8"))
+    return page
+
+
+def repo_path(link: str) -> str | None:
+    """The repo-relative path a github.com/MinBitOrg/minbit/... link names, or None."""
+    m = REPO_LINK.match(link)
+    return unquote(m.group(1).split("#")[0].split("?")[0]) if m else None
+
+
+def check(page_path: Path, page: Page) -> list[str]:
     problems = list(page.problems)
     for link in page.links:
-        m = REPO_LINK.match(link)
-        if m:
-            rel = unquote(m.group(1).split("#")[0].split("?")[0])
+        rel = repo_path(link)
+        if rel is not None:
             if not (ROOT / rel).exists():
                 problems.append(f"repo link points at a missing path: {rel}")
         elif link.startswith("#"):
@@ -90,18 +136,191 @@ def check_css(css_path: Path) -> list[str]:
     return problems
 
 
-def main() -> int:
-    pages = sorted(SITE.glob("*.html"))
-    if not pages:
+# ---------------------------------------------------------------- colours
+
+DARK_ROOT = re.compile(r"(?<![\w-]):root\s*\{([^}]*)\}")
+LIGHT_ROOT = re.compile(
+    r"@media\s*\(\s*prefers-color-scheme\s*:\s*light\s*\)\s*\{\s*:root\s*\{([^}]*)\}"
+)
+CSS_VAR = re.compile(r"--([\w-]+)\s*:\s*([^;]+);")
+CSS_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
+
+
+def brand_colours(tokens_path: Path) -> dict[str, dict[str, str]]:
+    """{theme: {token name: lower-case value}} from the design system's tokens.json."""
+    tokens = json.loads(tokens_path.read_text(encoding="utf-8"))
+    themes: dict[str, dict[str, str]] = {"dark": {}, "light": {}}
+    for token in tokens["color"]["tokens"]:
+        for theme, value in token["value"].items():
+            themes.setdefault(theme, {})[token["name"]] = value.strip().lower()
+    return themes
+
+
+def is_colour(value: str) -> bool:
+    return bool(HEX.fullmatch(value.strip()) or FUNC_COLOUR.match(value.strip()))
+
+
+def colour_literals(text: str) -> list[str]:
+    """Hex colours and colour functions such as rgb( in a piece of CSS, JS or an attribute."""
+    return [m.group(0) for m in HEX.finditer(text)] + [
+        m.group(0) + "…)" for m in FUNC_COLOUR.finditer(text)
+    ]
+
+
+def check_colours(css_path: Path, tokens_path: Path, pages: dict[Path, Page]) -> list[str]:
+    brand = brand_colours(tokens_path)
+    allowed = {v for theme in brand.values() for v in theme.values()}
+    css = CSS_COMMENT.sub(lambda m: "\n" * m.group(0).count("\n"), css_path.read_text(encoding="utf-8"))
+    name = css_path.relative_to(ROOT)
+    tokens_name = tokens_path.relative_to(ROOT)
+    problems = []
+
+    light = LIGHT_ROOT.search(css)
+    dark = next((m for m in DARK_ROOT.finditer(css) if not light or m.start() < light.start()
+                 or m.start() > light.end()), None)
+    blocks = {"dark": dark, "light": light}
+    for theme, block in blocks.items():
+        if block is None:
+            problems.append(f"{name}: no {theme} :root block with the colour tokens")
+            continue
+        declared = {k: v.strip().lower() for k, v in CSS_VAR.findall(block.group(1))}
+        for token, value in brand.get(theme, {}).items():
+            if token not in declared:
+                problems.append(f"{name}: {theme} theme is missing --{token} ({value} in {tokens_name})")
+            elif declared[token] != value:
+                problems.append(
+                    f"{name}: {theme} --{token} is {declared[token]}, {tokens_name} says {value}"
+                )
+        for var, value in declared.items():
+            if var not in brand.get(theme, {}) and is_colour(value):
+                problems.append(f"{name}: {theme} --{var}: {value} is not a colour token in {tokens_name}")
+
+    # Literals outside the two token blocks: allowed only if they are brand colours.
+    rest = css
+    for block in sorted((b for b in blocks.values() if b), key=lambda b: b.start(), reverse=True):
+        rest = rest[: block.start()] + "\n" * block.group(0).count("\n") + rest[block.end():]
+    found = [(name, lit) for lit in colour_literals(rest)]
+    for other in sorted(SITE.glob("*.css")):
+        if other != css_path:
+            text = CSS_COMMENT.sub("", other.read_text(encoding="utf-8"))
+            found += [(other.relative_to(ROOT), lit) for lit in colour_literals(text)]
+    for js in sorted(SITE.glob("*.js")):
+        found += [(js.relative_to(ROOT), lit) for lit in colour_literals(js.read_text(encoding="utf-8"))]
+    for page_path, page in pages.items():
+        for line, value in page.colour_values:
+            found += [(f"{page_path.relative_to(ROOT)} line {line}", lit) for lit in colour_literals(value)]
+    for where, lit in found:
+        if lit.lower() not in allowed:
+            problems.append(f"{where}: colour {lit} is not a brand colour (use a token from {tokens_name})")
+    return problems
+
+
+# ---------------------------------------------------------------- logos
+
+def check_logos(site_logo: Path, brand_logo: Path) -> list[str]:
+    """Every logo the site ships is a byte-identical copy of the brand file with the same name."""
+    problems = []
+    for f in sorted(p for p in site_logo.glob("*") if p.is_file()):
+        source = brand_logo / f.name
+        where = f.relative_to(ROOT)
+        if not source.is_file():
+            problems.append(f"{where}: no file of that name in {brand_logo.relative_to(ROOT)}/")
+        elif f.read_bytes() != source.read_bytes():
+            problems.append(f"{where}: differs from {source.relative_to(ROOT)} (copy it, never edit it)")
+    return problems
+
+
+# ---------------------------------------------------------------- labels
+
+def escalation_labels(workspace_path: Path) -> list[str]:
+    """guardrails.escalation_labels from workspace.yaml (a block list; read without a YAML library)."""
+    labels: list[str] = []
+    key_indent: int | None = None
+    for raw in workspace_path.read_text(encoding="utf-8").splitlines():
+        line = raw.split(" #")[0].rstrip()
+        if not line.strip():
+            continue
+        indent = len(line) - len(line.lstrip())
+        if key_indent is None:
+            if line.strip() == "escalation_labels:":
+                key_indent = indent
+            continue
+        item = line.strip()
+        if item.startswith("- ") and indent >= key_indent:
+            labels.append(item[2:].strip().strip("'\""))
+        else:
+            break
+    return labels
+
+
+def check_labels(workspace_path: Path, pages: dict[Path, Page]) -> list[str]:
+    expected = escalation_labels(workspace_path)
+    ws = workspace_path.relative_to(ROOT)
+    if not expected:
+        return [f"{ws}: no guardrails.escalation_labels found"]
+    want = {label.removeprefix("needs-human:") for label in expected}
+    problems = []
+
+    def compare(where: str, named: set[str]) -> None:
+        if missing := sorted(want - named):
+            problems.append(f"{where} does not name: " + ", ".join(f"needs-human:{m}" for m in missing))
+        if extra := sorted(named - want):
+            problems.append(
+                f"{where} names labels not in {ws}: " + ", ".join(f"needs-human:{e}" for e in extra)
+            )
+
+    for page_path, page in pages.items():
+        name = page_path.relative_to(ROOT)
+        named = set(LABEL.findall(" ".join(page.text)))
+        if named:
+            compare(f"{name}: the page text", named)
+        for link in page.links:
+            in_link = set(LABEL.findall(unquote(link)))
+            if len(in_link) > 1:  # a link that lists the labels (a PR search) must list all of them
+                compare(f"{name}: the link {link[:60]}…", in_link)
+    return problems
+
+
+# ---------------------------------------------------------------- main
+
+def cited(pages: dict[Path, Page]) -> list[str]:
+    """Repo paths the pages link to; directories end in "/"."""
+    paths = set()
+    for page in pages.values():
+        for link in page.links:
+            rel = repo_path(link)
+            if rel:
+                rel = rel.rstrip("/")
+                paths.add(rel + "/" if (ROOT / rel).is_dir() else rel)
+    return sorted(paths)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Check the explainer site in site/ against the repo.")
+    parser.add_argument("--cited", action="store_true",
+                        help="print the repo paths the pages link to and run no checks")
+    args = parser.parse_args(argv)
+
+    page_paths = sorted(SITE.glob("*.html"))
+    if not page_paths:
         print("no pages found in site/", file=sys.stderr)
         return 1
-    problems = [p for page in pages for p in check(page)]
+    pages = {p: parse(p) for p in page_paths}
+    if args.cited:
+        for path in cited(pages):
+            print(path)
+        return 0
+
+    problems = [p for path, page in pages.items() for p in check(path, page)]
     for css in sorted(SITE.glob("*.css")):
         problems += check_css(css)
+    problems += check_colours(SITE / "styles.css", ROOT / "brand" / "tokens.json", pages)
+    problems += check_logos(SITE / "assets" / "logo", ROOT / "brand" / "logo")
+    problems += check_labels(ROOT / "state" / "workspace.yaml", pages)
     for p in problems:
         print(f"✗ {p}", file=sys.stderr)
     if not problems:
-        print(f"site OK ({len(pages)} page(s))")
+        print(f"site OK ({len(pages)} page(s); links, colours, logos and labels match the repo)")
     return 1 if problems else 0
 
 
