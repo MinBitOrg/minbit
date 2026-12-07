@@ -1,0 +1,56 @@
+# 0018 — Which site changes need the maintainer
+
+**Status:** accepted (2026-12-07, maintainer, in session; merging the PR that adds this file confirms it). MB-035.
+
+## Context
+
+The explainer at <https://minbitorg.github.io/minbit/> is public. Until now every change to `site/`
+carried `needs-human:release` ([site/README.md](../../site/README.md)), so every refresh waited
+for the maintainer. The sync plan (MB-029..033) keeps the page true by generating parts of it from
+`state/` and by small refresh tasks after merges. If each of those waits for the maintainer, the
+page goes stale whenever the maintainer is away, which is the opposite of the plan.
+
+ADR-0010 reserves `needs-human:release` for "tags, releases, public announcements, outbound
+actions". A factual refresh of a claim already on the page is none of those; a new promise, a new
+section or a new look is closer to an announcement.
+
+## Decision
+
+A change to what the public page shows merges like any agent PR (CI, AI review, no label) when it
+is one of these:
+
+| Merges without the maintainer | Why it is safe |
+|---|---|
+| Content `minbit site` generates from `state/` at deploy time | The generator is reviewed code, and `state/` only changes through gated PRs |
+| A factual refresh of an existing claim after a merged PR (`site: refresh after #N`) or a finding of the weekly audit | Same claim, new facts; every changed sentence keeps its `src:` link |
+| Wording, typo and accessibility fixes that do not change meaning | No new claim |
+
+It carries `needs-human:release` when it does any of these:
+
+- adds a section, or a claim the page did not make before about direction, roadmap, dates, plans,
+  costs, licence, contributing or third parties;
+- removes or weakens a caveat (for example turns `[todo]` or "planned" into "live" without a
+  merged PR or a `state/` change that shows it);
+- changes the look: `site/styles.css`, `site/main.js`, `site/assets/`, pictures, `brand/`;
+- changes what the generator outputs (new blocks or pictures, MB-029 and MB-031 in their first
+  versions), or how the page is deployed (`pages.yml`, which is also `needs-human:security`).
+
+When unsure, label: ADR-0010's rule that over-escalating is cheap still holds.
+
+Enforcement, in order:
+
+1. **Task labels.** Planners put `needs-human:release` on tasks that fall in the second list.
+2. **Reviewer checklist.** The reviewer classifies every `site/` or `brand/` diff against this
+   ADR and adds the label when needed (`roles/reviewer.md`, checklist item 3).
+3. **Mechanical backstop** (MB-036): the automerge gate treats a PR that touches `brand/**`,
+   `site/styles.css`, `site/main.js`, `site/assets/**` or `.github/workflows/pages.yml` as labelled,
+   whatever its labels say.
+
+## Consequences
+
+- `pages.yml` may redeploy on every push to `main` and daily (MB-030): generated content needs no
+  approval. MB-030 itself still needs the maintainer, because it changes a workflow.
+- Refresh tasks from MB-033 and the weekly audit carry no label and merge on their own.
+- The maintainer still sees every change: each merged PR is in the daily digest, and any deploy
+  can be undone by reverting its commit.
+- Revisit at the `open-up` milestone, when outside contributors join (as ADR-0010 says).
