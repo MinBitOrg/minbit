@@ -471,7 +471,7 @@ pub fn fill(html: &str, blocks: &BTreeMap<&str, String>) -> Result<String> {
             if c < i {
                 bail!(
                     "closing marker before any opening marker near {:?}",
-                    &rest[c..(c + 40).min(rest.len())]
+                    rest[c..].chars().take(40).collect::<String>()
                 );
             }
         }
@@ -592,12 +592,22 @@ pub fn write_site(src: &Path, out: &Path, blocks: &BTreeMap<&str, String>) -> Re
         .find(|a| a.as_os_str().is_empty() || a.exists())
         .filter(|a| !a.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
+    // `..` after a missing component would resolve only once create_dir_all ran.
+    if out
+        .components()
+        .any(|c| c == std::path::Component::ParentDir)
+    {
+        bail!("output {} must not contain `..`", out.display());
+    }
     if existing.canonicalize()?.starts_with(&src_abs)
         || (out.exists() && out.canonicalize()?.starts_with(&src_abs))
     {
         bail!("output {} lies inside {}", out.display(), src.display());
     }
     fs::create_dir_all(&parent).with_context(|| format!("creating {}", parent.display()))?;
+    if parent.canonicalize()?.starts_with(&src_abs) {
+        bail!("output {} lies inside {}", out.display(), src.display());
+    }
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos())
@@ -710,6 +720,7 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
             "<!-- minbit:x --><!-- /minbit:x --> stray <!-- /minbit:x -->",
             "<!-- minbit:x --> <!-- minbit:x --><!-- /minbit:x -->",
             "<!-- minbit:x",
+            "<!-- /minbit:x -->🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀<!-- minbit:x --><!-- /minbit:x -->",
             "<!-- minbit:x --> <!-- /minbit:y --> <!-- /minbit:x -->",
         ] {
             assert!(fill(bad, &b).is_err(), "should fail: {bad:?}");
@@ -837,6 +848,14 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
         // non-empty output, output inside src, and a fill error are refused
         assert!(write_site(&src, &out, &blocks(&["x"])).is_err());
         assert!(write_site(&src, &src.join("gen"), &blocks(&["x"])).is_err());
+        assert!(!src.join("gen").exists());
+        let sneaky = tmp
+            .path()
+            .join("missing")
+            .join("..")
+            .join("site")
+            .join("gen");
+        assert!(write_site(&src, &sneaky, &blocks(&["x"])).is_err());
         assert!(!src.join("gen").exists());
         let out2 = tmp.path().join("out2");
         assert!(write_site(&src, &out2, &blocks(&["y"])).is_err());

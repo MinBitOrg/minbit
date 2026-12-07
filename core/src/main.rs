@@ -382,7 +382,10 @@ fn main() -> Result<()> {
         Cmd::Site { out, src } => {
             let src = match src {
                 Some(s) => s,
+                // Canonicalize first: the parent of a relative `--state .` is empty.
                 None => dir
+                    .canonicalize()
+                    .with_context(|| format!("resolving {}", dir.display()))?
                     .parent()
                     .context("state directory has no parent")?
                     .join("site"),

@@ -64,13 +64,14 @@ MB-035 build them (milestone `live`).
   `index.html`: `cli` (`minbit status` and `minbit next`), `status` (rows derived from
   `state/workspace.yaml`, the task list and the ledger; the hand-written rows below it are not
   generated), `runs` (last five ledger entries) and `roadmap` (each milestone with its definition
-  of done and task counts). The committed text between the markers is a dated fallback; the deploy
-  replaces it. Generated output is never committed, so parallel agent PRs cannot conflict on it.
+  of done and task counts). The committed text between the markers is a dated fallback; from MB-030
+  the deploy will replace it (today `pages.yml` uploads `site/` as is). Generated output is never committed, so parallel agent PRs cannot conflict on it.
 - **The generator** is `minbit site --out <dir>` (`core/src/site.rs`): it copies `site/` to a new
   or empty directory and fills the blocks there; `site/` itself is never changed. It fails, and
   writes nothing, on a marker it does not know, a block without a marker, or an unclosed marker.
   Text from `state/` is HTML-escaped and only links to this repository's PRs are kept.
-  Preview: `cd core && cargo run -q -- site --out /tmp/site && python3 -m http.server -d /tmp/site`.
+  Preview (a fresh directory each time, since the output must be new or empty):
+  `cd core && d=$(mktemp -d) && cargo run -q -- site --out "$d/site" && python3 -m http.server -d "$d/site"`.
 - **Progress pictures** use the image plan's block-art rules, including at most one lit bit per
   picture. Tasks: one square per task, grouped by milestone; done = `ink`, queued = dashed
   outline, and the single `bit` square is the task in progress (or the latest done). Runs: one
