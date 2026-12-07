@@ -77,7 +77,7 @@ MB-035 build them (milestone `live`).
   its source, and files each problem as a task titled `site: …` (same deduplication by title). The
   digest then shows them like any other task. The audit never edits the page itself.
 - **Approval:** today every change to `site/` and to what the deployed page shows carries
-  `needs-human:release`; the site tasks carry it in `state/tasks.yaml` too. Whether factual
+  `needs-human:release`; the site tasks carry it in `state/tasks/` too. Whether factual
   refreshes and generated parts may merge without the maintainer is an open decision (MB-035).
   Until it is decided, `pages.yml` deploys only on changes to `site/` (as today), so a
   state-only PR cannot change the public page: MB-030 depends on MB-035.
@@ -96,5 +96,5 @@ self-hosted so the page makes no request to any other site.
 
 The "Live today" table, the terminal sample and the roadmap section are hand-written, dated snapshots
 (last: 7 December 2026) until layer 1 replaces them; the roadmap follows
-`docs/world-model/examples/roadmap.yaml`. Generating it from `state/` is a proposed
+`state/roadmap.yaml`. Generating it from `state/` is a proposed
 follow-up (`minbit site`).

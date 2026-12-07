@@ -1,0 +1,12 @@
+id: MB-007
+title: 'Run ledger: add model + usage-estimate fields and a weekly usage summary'
+role: builder
+status: done
+priority: 2
+milestone: mvp-genesis
+depends_on:
+- MB-002
+labels:
+- needs-human:schema
+claimed_by: https://claude.ai/code/session_01HiwMvotfWd22t7cBfqSjHh
+pr: https://github.com/MinBitOrg/minbit/pull/29

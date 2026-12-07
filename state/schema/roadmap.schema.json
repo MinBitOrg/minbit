@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/MinBitOrg/minbit/docs/world-model/roadmap.schema.json",
-  "title": "MinBit roadmap (PROPOSAL for state/roadmap.yaml, ADR-0012)",
+  "$id": "https://github.com/MinBitOrg/minbit/state/schema/roadmap.schema.json",
+  "title": "MinBit roadmap (state/roadmap.yaml, ADR-0012)",
   "type": "object",
   "additionalProperties": false,
   "required": ["milestones"],

@@ -1,0 +1,8 @@
+id: MB-035
+title: 'Proposal for the maintainer: which site/ changes may merge without needs-human:release (generated parts, factual refreshes of existing claims) and which still need it (new claims, design, brand)'
+role: planner
+status: queued
+priority: 2
+milestone: live
+depends_on: []
+labels: []

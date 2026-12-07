@@ -1,0 +1,11 @@
+id: MB-018
+title: 'World model v0: one file per task (state/tasks/), add projects.yaml and roadmap.yaml, extend validate'
+role: builder
+status: in_progress
+priority: 2
+milestone: live
+depends_on:
+- MB-012
+labels:
+- needs-human:schema
+claimed_by: https://claude.ai/code/session_01HiwMvr9tMVvvvG5fXGEbQH

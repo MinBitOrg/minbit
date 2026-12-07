@@ -1,0 +1,8 @@
+id: MB-034
+title: 'Proposal: publish the repo docs with the explainer (ADRs, roles, genesis, CI) as pages or as GitHub links; say whether Markdown rendering needs a dependency'
+role: planner
+status: queued
+priority: 3
+milestone: live
+depends_on: []
+labels: []

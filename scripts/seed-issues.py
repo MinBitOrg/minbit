@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Mirror state/tasks.yaml into GitHub issues (one per task) under a milestone.
+"""Mirror state/tasks/*.yaml into GitHub issues (one per task) under a milestone.
 
 Usage: python3 scripts/seed-issues.py [--repo MinBitOrg/minbit] [--dry-run]
 Requires: gh auth login, PyYAML (pip install pyyaml). Python 3.9+.
@@ -67,7 +67,10 @@ def main() -> int:
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
 
-    tasks = yaml.safe_load((ROOT / "state/tasks.yaml").read_text())["tasks"]
+    tasks = sorted(
+        (yaml.safe_load(p.read_text()) for p in (ROOT / "state/tasks").glob("*.yaml")),
+        key=lambda t: int(t["id"].split("-")[1]),
+    )
 
     try:
         gh("auth", "status")
@@ -92,7 +95,7 @@ def main() -> int:
             continue
         deps = ", ".join(t.get("depends_on", [])) or "none"
         body = (
-            f"Mirrors `state/tasks.yaml` → **{t['id']}** (source of truth is the state file).\n\n"
+            f"Mirrors `state/tasks/` → **{t['id']}** (source of truth is the state file).\n\n"
             f"- Role: `{t['role']}`\n- Priority: {t['priority']}\n- Depends on: {deps}\n"
         )
         cmd = ["issue", "create", "--repo", a.repo, "--title", f"{t['id']}: {t['title']}", "--body", body]

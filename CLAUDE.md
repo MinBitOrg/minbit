@@ -61,6 +61,6 @@ When in doubt, label. Over-escalating is cheap; a wrong silent merge is not.
 
 ## 6. Where things live
 
-- World model: `state/` (`workspace.yaml`, `tasks.yaml`, `ledger/YYYY-MM/*.json`, one file per run; legacy `ledger/*.jsonl`), schemas in `state/schema/`.
+- World model: `state/` (`workspace.yaml`, `projects.yaml`, `roadmap.yaml`, `tasks/MB-NNN.yaml` one file per task, `ledger/YYYY-MM/*.json`, one file per run; legacy `ledger/*.jsonl`), schemas in `state/schema/`.
 - Decisions: `docs/adr/`. Propose new ADRs as `docs/adr/NNNN-title.md` with status `proposed`.
 - Roles: `roles/`. Genesis and heartbeat prompts: `genesis/`.

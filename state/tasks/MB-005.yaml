@@ -1,0 +1,10 @@
+id: MB-005
+title: 'Reviewer role v1: checklist, review 3 agent PRs, propose prompt improvements'
+role: reviewer
+status: done
+priority: 2
+milestone: mvp-genesis
+depends_on: []
+labels: []
+claimed_by: https://claude.ai/code/session_01HiwMvpv3dBwsKc2xfuzarf
+pr: https://github.com/MinBitOrg/minbit/pull/23

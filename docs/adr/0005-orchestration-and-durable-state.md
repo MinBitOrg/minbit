@@ -24,7 +24,7 @@ Phase A (ADR-0003) orchestrates with almost nothing:
   tasks that have a PR. A session that dies after claiming leaves the task stuck until a human
   notices.
 
-What Phases B and C (`docs/world-model/examples/roadmap.yaml`) add:
+What Phases B and C (`state/roadmap.yaml`) add:
 
 - **B — multi-project:** a second project, non-Claude agents (ADR-0015), on-demand environments
   (ADR-0017) → several workers in parallel, on different runtimes.

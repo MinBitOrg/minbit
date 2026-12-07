@@ -1,0 +1,11 @@
+id: MB-016
+title: 'State files: write tasks.yaml and workspace.yaml atomically (temp file, then rename)'
+role: builder
+status: done
+priority: 3
+milestone: mvp-genesis
+depends_on:
+- MB-008
+labels: []
+claimed_by: https://claude.ai/code/session_01HiwMvnxxSXPuzxE53YnVKf
+pr: https://github.com/MinBitOrg/minbit/pull/36

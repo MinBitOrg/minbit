@@ -1,0 +1,12 @@
+id: MB-004
+title: Harden auto-merge workflow (never merge needs-human:*, require reviewer approval)
+role: builder
+status: done
+priority: 1
+milestone: mvp-genesis
+depends_on:
+- MB-001
+labels:
+- needs-human:security
+claimed_by: session_01HiwMvq1LNb7xiFBpds8BSW
+pr: https://github.com/MinBitOrg/minbit/pull/14
