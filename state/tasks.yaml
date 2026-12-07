@@ -316,8 +316,38 @@ tasks:
 - id: MB-035
   title: 'Proposal for the maintainer: which site/ changes may merge without needs-human:release (generated parts, factual refreshes of existing claims) and which still need it (new claims, design, brand)'
   role: planner
+  status: in_review
+  priority: 2
+  milestone: live
+  depends_on: []
+  labels:
+  - needs-human:security
+  - needs-human:release
+  claimed_by: https://claude.ai/code/session_01HiwMvqTKoj1nW2KDKjKtkR
+  pr: https://github.com/MinBitOrg/minbit/pull/69
+- id: MB-036
+  title: 'Automerge backstop for ADR-0018: the gate treats a PR touching brand/**, site/styles.css, site/main.js, site/assets/**, .github/workflows/pages.yml, the minbit site generator source or state/roadmap.yaml as labelled needs-human:release, whatever its labels say'
+  role: builder
   status: queued
   priority: 2
+  milestone: live
+  depends_on:
+  - MB-028
+  labels:
+  - needs-human:security
+- id: MB-037
+  title: 'PR template: add a "Base:" line ("main" or "stacked on #NN") so stacked PRs are visible on a phone (reviewer v1 proposal 5)'
+  role: builder
+  status: queued
+  priority: 3
+  milestone: live
+  depends_on: []
+  labels: []
+- id: MB-038
+  title: 'Proposal: a separate reviewer identity (GitHub App or bot account) so the reviewer can submit real approvals and its verdict can become a required check (reviewer v1 proposal 1)'
+  role: planner
+  status: queued
+  priority: 3
   milestone: live
   depends_on: []
   labels: []

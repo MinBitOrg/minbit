@@ -12,7 +12,7 @@
 - [ ] `needs-human:security` — auth, secrets, sandbox, network, findings
 - [ ] `needs-human:schema` — persisted formats / `state/schema/`
 - [ ] `needs-human:spend` — raises cost
-- [ ] `needs-human:release` — tag, release, outbound action
+- [ ] `needs-human:release` — tag, release, outbound action, or a public-site change beyond a factual refresh (ADR-0018)
 - [ ] none of the above
 
 ### Follow-ups

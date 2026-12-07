@@ -19,7 +19,8 @@ Preview: `python3 -m http.server -d site`. Check: `python3 scripts/check-site.py
 - **Works without JavaScript**: finished mark, complete illustrations, full step list.
 - **Accessible:** WCAG AA contrast, `<title>` + `<desc>` on every diagram, keyboard-reachable
   controls, readable at 360 px. Diagrams are 360 units wide so their text stays full size on a phone.
-- **Public-facing:** changes here carry `needs-human:release` (see *Approval* below).
+- **Public-facing:** new claims, new sections and design changes carry `needs-human:release`;
+  factual refreshes do not (see *Approval* below).
 
 ## Image plan: one picture per section
 
@@ -76,11 +77,13 @@ MB-035 build them (milestone `live`).
 - **The weekly audit** reads the page top to bottom on a 360 px screen, checks each claim against
   its source, and files each problem as a task titled `site: …` (same deduplication by title). The
   digest then shows them like any other task. The audit never edits the page itself.
-- **Approval:** today every change to `site/` and to what the deployed page shows carries
-  `needs-human:release`; the site tasks carry it in `state/tasks.yaml` too. Whether factual
-  refreshes and generated parts may merge without the maintainer is an open decision (MB-035).
-  Until it is decided, `pages.yml` deploys only on changes to `site/` (as today), so a
-  state-only PR cannot change the public page: MB-030 depends on MB-035.
+- **Approval** ([ADR-0018](../docs/adr/0018-site-change-approval.md)): generated content,
+  factual refreshes of existing claims and meaning-neutral fixes merge like any agent PR. New
+  sections or claims, removed caveats, look and brand changes, and changes to the generator's
+  output or to the deploy carry `needs-human:release`. When unsure, label.
+  Not live yet: until MB-030 lands, `pages.yml` deploys only on changes to `site/` and uploads
+  `site/` as is, so a state-only merge does not update the page and generated content is not
+  published.
 
 ### Docs published with the site
 
