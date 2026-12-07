@@ -1,9 +1,11 @@
 id: MB-020
 title: 'Proposal: a product role that suggests new roadmap items (features, small services) for maintainer approval; ADR draft only, no code'
 role: planner
-status: queued
+status: in_review
 priority: 2
 milestone: live
 depends_on:
 - MB-012
 labels: []
+claimed_by: https://claude.ai/code/session_01HiwMvorfi5JQQH4eJ9qLPD
+pr: https://github.com/MinBitOrg/minbit/pull/82
