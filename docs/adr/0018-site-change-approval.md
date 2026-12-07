@@ -23,7 +23,7 @@ is one of these:
 |---|---|
 | Content `minbit site` generates from `state/` at deploy time, except roadmap claims (below) | The generator is reviewed code, and `state/` only changes through gated PRs |
 | A factual refresh of an existing claim after a merged PR (`site: refresh after #N`) or a finding of the weekly audit | Same claim, new facts; every changed sentence keeps its `src:` link |
-| Wording, typo and accessibility fixes that do not change meaning | No new claim |
+| Wording, typo and accessibility fixes in `site/index.html` that do not change meaning | No new claim |
 
 It carries `needs-human:release` when it does any of these:
 
@@ -38,6 +38,9 @@ It carries `needs-human:release` when it does any of these:
   their first versions), or how the page is deployed (`pages.yml`, which is also
   `needs-human:security`).
 
+The path rule wins: a meaning-neutral fix (accessibility included) to `site/styles.css`,
+`site/main.js`, `site/assets/` or `brand/` still carries the label.
+
 When unsure, label: ADR-0010's rule that over-escalating is cheap still holds.
 
 Enforcement, in order:
@@ -46,9 +49,10 @@ Enforcement, in order:
 2. **Reviewer checklist.** The reviewer classifies every diff to `site/`, `brand/`, the site
    generator, `pages.yml` or `state/roadmap.yaml` against this ADR and adds the label when needed
    (`roles/reviewer.md`, checklist item 3). The PR template asks the author the same question.
-3. **Mechanical backstop** (MB-036): the automerge gate treats a PR that touches `brand/**`,
+3. **Mechanical backstop** (MB-036, planned, **not in place yet**): the automerge gate will treat a PR that touches `brand/**`,
    `site/styles.css`, `site/main.js`, `site/assets/**`, `.github/workflows/pages.yml`, the site
-   generator's source or `state/roadmap.yaml` as labelled, whatever its labels say.
+   generator's source or `state/roadmap.yaml` as labelled, whatever its labels say. Until MB-036 merges, `automerge.yml`
+   reads only labels, so items 1 and 2 are the only control for these paths.
    `site/index.html` is deliberately not on this list: it carries the factual refreshes this ADR
    lets merge, so a new claim there is caught by the reviewer, not by a path rule.
 
@@ -56,7 +60,9 @@ Enforcement, in order:
 
 - `pages.yml` may redeploy on every push to `main` and daily (MB-030): generated content needs no
   approval. MB-030 itself still needs the maintainer, because it changes a workflow.
-- Refresh tasks from MB-033 and the weekly audit carry no label and merge on their own.
+- Refresh tasks from MB-033, and weekly-audit findings that are factual refreshes or
+  meaning-neutral fixes, carry no label and merge on their own. An audit finding that changes a
+  picture, the look or a claim is labelled like any other change in the second list.
 - Residual risk, accepted: a new claim in `site/index.html` that both its author and the reviewer
   miss can merge and publish. The maintainer still sees every change, because each merged PR is in
   the daily digest, and any deploy can be undone by reverting its commit.

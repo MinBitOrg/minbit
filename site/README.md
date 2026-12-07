@@ -81,6 +81,9 @@ MB-035 build them (milestone `live`).
   factual refreshes of existing claims and meaning-neutral fixes merge like any agent PR. New
   sections or claims, removed caveats, look and brand changes, and changes to the generator's
   output or to the deploy carry `needs-human:release`. When unsure, label.
+  Not live yet: until MB-030 lands, `pages.yml` deploys only on changes to `site/` and uploads
+  `site/` as is, so a state-only merge does not update the page and generated content is not
+  published.
 
 ### Docs published with the site
 
