@@ -106,6 +106,15 @@ enum Cmd {
         #[arg(long)]
         merged: Option<PathBuf>,
     },
+    /// Write a copy of site/ with its generated blocks filled from state/ (site/README.md, layer 1)
+    Site {
+        /// Output directory; must be new or empty, and outside the site directory
+        #[arg(long)]
+        out: PathBuf,
+        /// Site directory to copy (default: site/ next to the state directory)
+        #[arg(long)]
+        src: Option<PathBuf>,
+    },
     /// Check the state files for structural problems (exit code 1 if any)
     Validate,
     /// Sync in_review tasks with their PRs: merged → done, closed unmerged → queued.
@@ -211,35 +220,7 @@ fn main() -> Result<()> {
     let mut state = State::load(&dir)?;
 
     match cli.cmd {
-        Cmd::Status => {
-            let w = &state.workspace;
-            println!("workspace : {}", w.name);
-            println!(
-                "mode      : {:?}{}",
-                w.lifecycle.mode,
-                w.lifecycle
-                    .milestone
-                    .as_ref()
-                    .map(|m| format!(" (milestone {m})"))
-                    .unwrap_or_default()
-            );
-            if let Some(r) = &w.lifecycle.reason {
-                println!("reason    : {r}");
-            }
-            println!(
-                "budget    : {} · heartbeat every {}h · max {} runs/day",
-                w.budget.plan, w.budget.heartbeat_interval_hours, w.budget.max_runs_per_day
-            );
-            let counts: Vec<String> = state
-                .summary()
-                .iter()
-                .map(|(s, n)| format!("{s:?}={n}"))
-                .collect();
-            println!("tasks     : {}", counts.join(" "));
-            if !w.lifecycle.mode.accepts_work() {
-                println!("⚠ not accepting work");
-            }
-        }
+        Cmd::Status => print!("{}", state.status_text()),
         Cmd::Next { json, prs } => {
             let prs = match prs {
                 Some(src) => {
@@ -397,6 +378,18 @@ fn main() -> Result<()> {
                     println!("until-done complete; workspace stopped");
                 }
             }
+        }
+        Cmd::Site { out, src } => {
+            let src = match src {
+                Some(s) => s,
+                None => dir
+                    .parent()
+                    .context("state directory has no parent")?
+                    .join("site"),
+            };
+            let ledger = state.read_ledger()?;
+            minbit::site::write_site(&src, &out, &state.site_blocks(&ledger))?;
+            println!("wrote {}", out.display());
         }
         Cmd::Validate => {
             let problems = state.validate();
