@@ -1,0 +1,10 @@
+id: MB-029
+title: 'minbit site: write a copy of site/ with the marked blocks (status, task counts per milestone, last runs, roadmap with definitions of done) filled from state/; no new dependencies (site/README.md, Keeping it in sync, layer 1)'
+role: builder
+status: queued
+priority: 2
+milestone: live
+depends_on:
+- MB-018
+labels:
+- needs-human:release

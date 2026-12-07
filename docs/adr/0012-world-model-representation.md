@@ -69,8 +69,9 @@ Workspace 1─* Project 1─* Milestone 1─* Task *─* Decision (ADR)
    files when planning, so parallel PRs no longer conflict on a shared tasks file. A new task id is
    the highest existing id + 1; if two open PRs pick the same id, the later one renumbers on rebase.
 
-Draft schemas for the two new files and the task delta are in
-[`docs/world-model/`](../world-model/) — proposals, not yet in `state/schema/`.
+Implemented by MB-018: schemas in `state/schema/` (`task`, `projects`, `roadmap`), see
+[`docs/world-model/`](../world-model/). The ledger rule checks only `MB-NNN` task names; other
+ledger tasks (`lifecycle`, `integrator`, ...) are run kinds.
 
 ## Alternatives considered
 

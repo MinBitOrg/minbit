@@ -1,0 +1,9 @@
+id: MB-028
+title: 'Automerge gate fails closed: an agent PR auto-merges only if CodeRabbit actually reviewed it or another AI review (Sourcery) succeeded; rate-limited alone is not enough'
+role: builder
+status: queued
+priority: 1
+milestone: live
+depends_on: []
+labels:
+- needs-human:security

@@ -1,13 +1,13 @@
 name: issues-sync
 
-# Keeps GitHub issues and milestones in sync with state/tasks.yaml (the source of truth).
+# Keeps GitHub issues and milestones in sync with state/tasks/ (the source of truth).
 # Runs on pushes to main that touch the task list, every 6 hours (merges made by
 # GITHUB_TOKEN-enabled auto-merge don't trigger push workflows), and on demand.
 
 on:
   push:
     branches: [main]
-    paths: [state/tasks.yaml]
+    paths: ["state/tasks/**"]
   schedule:
     - cron: "41 */6 * * *"
   workflow_dispatch:

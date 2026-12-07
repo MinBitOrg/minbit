@@ -1,0 +1,10 @@
+id: MB-019
+title: 'Heartbeat: move the integrator steps into genesis/heartbeat-prompt.md and handle a stalled gate (all checks green but blocked → update the PR branch) and a startup_failure (report, never rerun)'
+role: builder
+status: done
+priority: 1
+milestone: mvp-genesis
+depends_on: []
+labels: []
+claimed_by: https://claude.ai/code/session_01HiwMvqsPAz3KE1X9Q7DcCm
+pr: https://github.com/MinBitOrg/minbit/pull/33

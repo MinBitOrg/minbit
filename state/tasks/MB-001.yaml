@@ -1,0 +1,10 @@
+id: MB-001
+title: Make CI green on main (rust, portal, state jobs) and document required checks
+role: builder
+status: done
+priority: 1
+milestone: mvp-genesis
+depends_on: []
+labels: []
+claimed_by: session_01HiwMvrw5wdELPaC9Cjg2WW
+pr: https://github.com/MinBitOrg/minbit/pull/16

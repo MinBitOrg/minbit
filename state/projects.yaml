@@ -1,4 +1,4 @@
-# Example only — what state/projects.yaml would hold today.
+# Projects in this workspace (ADR-0012). Schema: state/schema/projects.schema.json.
 projects:
 - id: minbit
   name: MinBit Workspace

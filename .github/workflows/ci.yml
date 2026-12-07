@@ -39,7 +39,9 @@ jobs:
       - name: Validate state against JSON Schemas
         run: |
           check-jsonschema --schemafile state/schema/workspace.schema.json state/workspace.yaml
-          check-jsonschema --schemafile state/schema/tasks.schema.json state/tasks.yaml
+          check-jsonschema --schemafile state/schema/task.schema.json state/tasks/*.yaml
+          check-jsonschema --schemafile state/schema/projects.schema.json state/projects.yaml
+          check-jsonschema --schemafile state/schema/roadmap.schema.json state/roadmap.yaml
           # Ledger: one JSON object per line, each checked against the entry schema.
           # Split into one file per line so check-jsonschema can validate them.
           shopt -s nullglob
