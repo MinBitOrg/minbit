@@ -77,7 +77,7 @@ Draft schemas for the two new files and the task delta are in
 - **SQLite / DuckDB file in the repo** — queryable, but binary diffs, no phone review, merge
   conflicts are unresolvable. Revisit as a *derived* read model (ADR-0005), never the source.
 - **GitHub Issues/Projects as the model** — good UI, but not in the repo, vendor-coupled, and
-  agents would need API calls to read state. Issues stay a mirror (`scripts/seed-issues.py`).
+  agents would need API calls to read state. Issues stay a mirror (`scripts/sync-issues.py`, run by the `issues-sync` workflow).
 - **One file per collection for tasks** (`state/tasks.yaml`, the v0 proposal) — easiest to read in
   one place, but every PR touching a task conflicts with every other one (it already happened on
   #19, #29 and #30). Rejected by the maintainer in favour of one file per task.
