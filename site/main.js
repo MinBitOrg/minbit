@@ -23,6 +23,8 @@
   var sections = document.querySelectorAll("main [data-name]");
   var tocLinks = document.querySelectorAll(".toc a");
   var PER_FIGURE = 16;
+  // Reduced motion: keep the finished, static mark; still track the current section.
+  var still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var STEPS = PER_FIGURE * 4;
 
   // One figure, bottom-up: six body rows, then the head arriving on top.
@@ -45,7 +47,7 @@
   }
 
   var rigs = [];
-  for (var b = 0; b < builds.length; b++) {
+  for (var b = 0; !still && b < builds.length; b++) {
     var svg = builds[b];
     while (svg.firstChild) svg.removeChild(svg.firstChild);
     var rig = { left: [], right: [], bit: rect("b-bit", 4, 5, 2, 2) };
@@ -74,7 +76,7 @@
     var p = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 1;
     var step = p > 0.995 ? STEPS : Math.min(STEPS - 1, Math.floor(p * STEPS));
 
-    if (step !== lastStep) {
+    if (step !== lastStep && rigs.length) {
       lastStep = step;
       var placedLeft = Math.floor((step + 3) / 4);
       var placedRight = Math.floor((step + 1) / 4);
@@ -95,7 +97,7 @@
 
     var sec = lastStep === STEPS ? sections[sections.length - 1] : currentSection();
     var name = sec ? sec.getAttribute("data-name") : "";
-    var where = lastStep === 0 ? "scroll to build" : name;
+    var where = !still && lastStep === 0 ? "scroll to build" : name;
     for (var w = 0; w < wheres.length; w++) {
       if (wheres[w].textContent !== where) wheres[w].textContent = where;
     }
@@ -109,7 +111,7 @@
     }
   }
 
-  if (rigs.length) {
+  if (sections.length) {
     var queued = false;
     var onScroll = function () {
       if (queued) return;

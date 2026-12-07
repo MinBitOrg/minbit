@@ -7,16 +7,12 @@ on:
   push:
     branches: [main]
     paths: ["site/**", "scripts/check-site.py", ".github/workflows/pages.yml"]
+  # Every PR: renaming or deleting any file the page cites must fail the link check.
   pull_request:
-    paths: ["site/**", "scripts/check-site.py", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
   contents: read
-
-concurrency:
-  group: pages
-  cancel-in-progress: false
 
 jobs:
   check:
@@ -34,7 +30,13 @@ jobs:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: check
     runs-on: ubuntu-latest
+    # Only deployments share this group, so a PR run can never replace a pending deployment.
+    concurrency:
+      group: pages-deploy
+      cancel-in-progress: false
+    # Job-level permissions replace the workflow-level ones: checkout still needs contents: read.
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:

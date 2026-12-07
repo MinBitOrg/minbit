@@ -6,7 +6,7 @@ This keeps those links honest when files move. It fails (exit 1) if:
   - a link to github.com/MinBitOrg/minbit/(blob|tree)/main/<path> names a path that is not in the repo
   - an in-page #anchor has no matching id
   - a local asset (href/src without a scheme, or url() in a stylesheet) is missing
-  - an <svg role="img"> has no <title> and <desc> (the diagram's text alternative)
+  - an <svg role="img"> has no non-empty <title> and <desc> (the diagram's text alternative)
   - an <img> has no alt attribute
 
 Usage: python3 scripts/check-site.py     (standard library only)
@@ -29,6 +29,7 @@ class Page(HTMLParser):
         self.links: list[str] = []
         self.problems: list[str] = []
         self._svg: dict | None = None
+        self._in: str | None = None  # "title" or "desc" while inside one, in an svg
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
@@ -40,15 +41,21 @@ class Page(HTMLParser):
         if tag == "img" and "alt" not in a:
             self.problems.append(f"<img src={a.get('src')!r}> has no alt text")
         if tag == "svg" and a.get("role") == "img":
-            self._svg = {"line": self.getpos()[0], "title": False, "desc": False}
+            self._svg = {"line": self.getpos()[0], "title": "", "desc": ""}
         if self._svg is not None and tag in ("title", "desc"):
-            self._svg[tag] = True
+            self._in = tag
+
+    def handle_data(self, data):
+        if self._svg is not None and self._in:
+            self._svg[self._in] += data
 
     def handle_endtag(self, tag):
+        if tag in ("title", "desc"):
+            self._in = None
         if tag == "svg" and self._svg is not None:
             for part in ("title", "desc"):
-                if not self._svg[part]:
-                    self.problems.append(f"svg at line {self._svg['line']} has no <{part}>")
+                if not self._svg[part].strip():
+                    self.problems.append(f"svg at line {self._svg['line']} has no <{part}> text")
             self._svg = None
 
 

@@ -204,8 +204,8 @@
           <p>If nothing is flagged and all required checks pass, the change is merged automatically, without a human.</p>
           <p class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/.github/workflows/automerge.yml">automerge.yml</a></p></li>
         <li data-step="s7b" class="human"><h3><span class="n">7</span>stop for a human</h3>
-          <p>A change carrying a <code>needs-human:*</code> label is never merged automatically. It waits for the maintainer to approve, comment or close.</p>
-          <p class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/docs/adr/0010-human-in-the-loop-policy.md">ADR-0010</a></p></li>
+          <p>A change carrying a <code>needs-human:*</code> label is not merged automatically: the auto-merge workflow switches auto-merge off for it, and if that fails the required gate fails too. It waits for the maintainer to approve, comment or close.</p>
+          <p class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/.github/workflows/automerge.yml">automerge.yml</a> <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/docs/adr/0010-human-in-the-loop-policy.md">ADR-0010</a></p></li>
         <li data-step="s8"><h3><span class="n">8</span>Ledger</h3>
           <p>Every run writes one small file to the run ledger: when, which task, the outcome, a one-line summary, the model used and a rough usage estimate. It is saved on the same branch as the work.</p>
           <p class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/state/schema/ledger-entry.schema.json">ledger-entry.schema.json</a> <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/CLAUDE.md">CLAUDE.md</a></p></li>
