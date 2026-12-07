@@ -74,6 +74,9 @@ default branch.
    - **In progress**
    - **Usage notes** — from `minbit usage` (last 7 days: runs per outcome, model, usage estimate).
 
-   Start from `minbit digest --since <last digest time>`.
+   Start from `scripts/merged-reviews.sh <last digest time> > merged.json && minbit digest --since
+   <last digest time> --merged merged.json`: its usage notes list the PRs merged without any AI
+   review (CodeRabbit rate-limited and no completed Sourcery review); copy that line.
+   If the script fails, run the digest without `--merged` and say the check did not run.
 
 7. **Finish** with a 3-line summary: what you did, PR link(s), what's next.

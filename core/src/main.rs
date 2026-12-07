@@ -2,7 +2,8 @@ use anyhow::{bail, Context, Result};
 use chrono::{DateTime, Duration, Local};
 use clap::{Parser, Subcommand, ValueEnum};
 use minbit::{
-    find_state_dir, now, parse_prs, LedgerEntry, Mode, Outcome, State, Status, UsageEstimate,
+    find_state_dir, now, parse_merged_prs, parse_prs, LedgerEntry, Mode, Outcome, State, Status,
+    UsageEstimate,
 };
 use std::io::Read;
 use std::path::PathBuf;
@@ -100,6 +101,10 @@ enum Cmd {
         /// Only ledger entries at or after this RFC 3339 time (default: 24 hours ago)
         #[arg(long)]
         since: Option<String>,
+        /// JSON of merged PRs with their head check runs (from `scripts/merged-reviews.sh`):
+        /// adds the PRs merged without any AI review to the usage notes
+        #[arg(long)]
+        merged: Option<PathBuf>,
     },
     /// Check the state files for structural problems (exit code 1 if any)
     Validate,
@@ -343,14 +348,21 @@ fn main() -> Result<()> {
             let path = state.append_ledger(&entry)?;
             println!("ledger += {}", path.display());
         }
-        Cmd::Digest { since } => {
+        Cmd::Digest { since, merged } => {
             let since = match since {
                 Some(s) => DateTime::parse_from_rfc3339(&s)
                     .with_context(|| format!("--since {s:?} is not RFC 3339"))?,
                 None => (Local::now() - Duration::hours(24)).fixed_offset(),
             };
             let ledger = state.read_ledger()?;
-            print!("{}", state.digest(&ledger, since));
+            let merged = merged
+                .map(|p| {
+                    let json = std::fs::read_to_string(&p)
+                        .with_context(|| format!("reading {}", p.display()))?;
+                    parse_merged_prs(&json).with_context(|| format!("in {}", p.display()))
+                })
+                .transpose()?;
+            print!("{}", state.digest(&ledger, since, merged.as_deref()));
         }
         Cmd::Usage { since, days } => {
             let since = match since {

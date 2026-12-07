@@ -378,6 +378,91 @@ pub fn parse_prs(json: &str) -> Result<Vec<PrInfo>> {
     Ok(prs)
 }
 
+/// A merged pull request with the check runs on the head commit it was merged at, as written by
+/// `scripts/merged-reviews.sh` (MB-025). Extra fields are ignored.
+#[derive(Debug, Clone, Deserialize)]
+pub struct MergedPr {
+    pub html_url: String,
+    #[serde(default)]
+    pub merged_at: Option<String>,
+    /// Check runs of the merged head commit (`commits/{sha}/check-runs?filter=all`).
+    #[serde(default)]
+    pub check_runs: Vec<CheckRun>,
+}
+
+/// The fields of a GitHub check run needed to tell whether an AI reviewer completed a review.
+#[derive(Debug, Clone, Deserialize)]
+pub struct CheckRun {
+    pub name: String,
+    #[serde(default)]
+    pub conclusion: Option<String>,
+    #[serde(default)]
+    pub app: Option<CheckApp>,
+    #[serde(default)]
+    pub output: Option<CheckOutput>,
+}
+
+/// The `app` object of a check run (only the id is used).
+#[derive(Debug, Clone, Deserialize)]
+pub struct CheckApp {
+    pub id: u64,
+}
+
+/// The `output` object of a check run (only the summary is used).
+#[derive(Debug, Clone, Deserialize)]
+pub struct CheckOutput {
+    #[serde(default)]
+    pub summary: Option<String>,
+}
+
+/// GitHub app id of CodeRabbit.
+const CODERABBIT_APP: u64 = 347564;
+/// GitHub app id of Sourcery.
+const SOURCERY_APP: u64 = 48477;
+
+impl CheckRun {
+    fn is(&self, app: u64, name: &str) -> bool {
+        self.app.as_ref().is_some_and(|a| a.id == app) && self.name == name
+    }
+    fn summary(&self) -> &str {
+        self.output
+            .as_ref()
+            .and_then(|o| o.summary.as_deref())
+            .unwrap_or("")
+    }
+    /// Whether this check proves a completed AI review. Same allowlist as the auto-merge gate
+    /// (MB-028, `.github/workflows/automerge.yml`): a rate-limited, skipped or pending run is not.
+    pub fn is_ai_review(&self) -> bool {
+        self.conclusion.as_deref() == Some("success")
+            && ((self.is(CODERABBIT_APP, "CodeRabbit")
+                && self
+                    .summary()
+                    .starts_with("Result: Success - Review completed"))
+                || (self.is(SOURCERY_APP, "Sourcery review")
+                    && self.summary().starts_with("Sourcery completed the review")))
+    }
+    /// Whether this is a CodeRabbit run that was rate-limited instead of reviewing.
+    pub fn is_coderabbit_rate_limited(&self) -> bool {
+        self.is(CODERABBIT_APP, "CodeRabbit") && self.summary().contains("Rate limited")
+    }
+}
+
+impl MergedPr {
+    /// Whether any check run on the merged head proves a completed AI review.
+    pub fn ai_reviewed(&self) -> bool {
+        self.check_runs.iter().any(CheckRun::is_ai_review)
+    }
+}
+
+/// Parse merged-PR objects from JSON: one array, or several arrays back to back.
+pub fn parse_merged_prs(json: &str) -> Result<Vec<MergedPr>> {
+    let mut prs = Vec::new();
+    for page in serde_json::Deserializer::from_str(json).into_iter::<Vec<MergedPr>>() {
+        prs.extend(page.context("parsing merged-PR JSON (expected arrays of PR objects)")?);
+    }
+    Ok(prs)
+}
+
 /// One task status change made by [`State::reconcile`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reconciled {
@@ -1038,7 +1123,14 @@ impl State {
 
     /// Render the daily digest as Markdown: done since `since`, in progress, blocked, waiting for
     /// the human, and usage notes. Ledger entries whose `ts` does not parse are ignored.
-    pub fn digest(&self, ledger: &[LedgerEntry], since: DateTime<FixedOffset>) -> String {
+    /// With `merged` (MB-025), usage notes also list the PRs merged at or after `since` without a
+    /// completed AI review on their merged head; a PR whose `merged_at` does not parse is listed.
+    pub fn digest(
+        &self,
+        ledger: &[LedgerEntry],
+        since: DateTime<FixedOffset>,
+        merged: Option<&[MergedPr]>,
+    ) -> String {
         let recent: Vec<&LedgerEntry> = ledger
             .iter()
             .filter(|e| {
@@ -1138,6 +1230,41 @@ impl State {
         let skipped = count(Outcome::Skipped);
         if limited > 0 || skipped > 0 {
             usage.push(format!("- rate_limited: {limited} · skipped: {skipped}"));
+        }
+        if let Some(merged) = merged {
+            let unreviewed: Vec<String> = merged
+                .iter()
+                .filter(|p| {
+                    p.merged_at.as_deref().is_none_or(|m| {
+                        DateTime::<FixedOffset>::parse_from_rfc3339(m).map_or(true, |t| t >= since)
+                    })
+                })
+                .filter(|p| !p.ai_reviewed())
+                .map(|p| {
+                    let limited = p
+                        .check_runs
+                        .iter()
+                        .any(CheckRun::is_coderabbit_rate_limited);
+                    format!(
+                        "[#{}]({}){}",
+                        pr_number(&p.html_url),
+                        p.html_url,
+                        if limited {
+                            " (CodeRabbit rate-limited)"
+                        } else {
+                            ""
+                        }
+                    )
+                })
+                .collect();
+            usage.push(if unreviewed.is_empty() {
+                "- merged without any AI review: none".to_string()
+            } else {
+                format!(
+                    "- ⚠️ merged without any AI review: {}",
+                    unreviewed.join(", ")
+                )
+            });
         }
         section("📊 Usage", usage);
         out.trim_end().to_string() + "\n"
@@ -1895,7 +2022,7 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
             mk("not a date", "BAD", Outcome::Done),
         ];
         let since = DateTime::parse_from_rfc3339("2026-11-16T12:00:00+00:00").unwrap();
-        let md = s.digest(&ledger, since);
+        let md = s.digest(&ledger, since, None);
         assert!(md.contains("- **MB-001** MB-001 summary"), "{md}");
         assert!(!md.contains("OLD") && !md.contains("BAD"), "{md}");
         assert!(
@@ -1909,6 +2036,52 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
         assert!(md.contains("### 🔨 In progress\n- _none_"), "{md}");
         assert!(md.contains("2 ledger entries since"), "{md}");
         assert!(md.contains("rate_limited: 1"), "{md}");
+    }
+
+    #[test]
+    fn digest_lists_prs_merged_without_ai_review() {
+        let (_tmp, s) = fixture();
+        let json = r#"[
+          {"html_url":"https://github.com/o/r/pull/40","merged_at":"2026-12-06T10:00:00Z",
+           "check_runs":[
+             {"name":"CodeRabbit","conclusion":"neutral","app":{"id":347564},
+              "output":{"summary":"Result: Rate limited - Review rate limited"}},
+             {"name":"Sourcery review","conclusion":"success","app":{"id":48477},
+              "output":{"summary":"Sourcery is reviewing"}}]},
+          {"html_url":"https://github.com/o/r/pull/41","merged_at":"2026-12-06T11:00:00Z",
+           "check_runs":[
+             {"name":"CodeRabbit","conclusion":"neutral","app":{"id":347564},
+              "output":{"summary":"Result: Rate limited - Review rate limited"}},
+             {"name":"Sourcery review","conclusion":"success","app":{"id":48477},
+              "output":{"summary":"Sourcery completed the review and found no issues"}}]},
+          {"html_url":"https://github.com/o/r/pull/42","merged_at":"2026-12-06T12:00:00Z",
+           "check_runs":[
+             {"name":"CodeRabbit","conclusion":"success","app":{"id":347564},
+              "output":{"summary":"Result: Success - Review completed"}}]},
+          {"html_url":"https://github.com/o/r/pull/43","merged_at":"2026-12-06T13:00:00Z",
+           "check_runs":[
+             {"name":"CodeRabbit","conclusion":"success","app":{"id":999},
+              "output":{"summary":"Result: Success - Review completed"}}]},
+          {"html_url":"https://github.com/o/r/pull/30","merged_at":"2026-12-01T10:00:00Z",
+           "check_runs":[]}
+        ]"#;
+        let merged = parse_merged_prs(json).unwrap();
+        let since = DateTime::parse_from_rfc3339("2026-12-05T00:00:00Z").unwrap();
+        let md = s.digest(&[], since, Some(&merged));
+        assert!(
+            md.contains(
+                "- ⚠️ merged without any AI review: \
+                 [#40](https://github.com/o/r/pull/40) (CodeRabbit rate-limited), \
+                 [#43](https://github.com/o/r/pull/43)\n"
+            ),
+            "{md}"
+        );
+        assert!(!md.contains("#30"), "merged before since: {md}");
+
+        let md = s.digest(&[], since, Some(&merged[1..3]));
+        assert!(md.contains("- merged without any AI review: none"), "{md}");
+        let md = s.digest(&[], since, None);
+        assert!(!md.contains("AI review"), "{md}");
     }
 
     #[test]
