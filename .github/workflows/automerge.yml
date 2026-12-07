@@ -1,12 +1,23 @@
 name: automerge
 
-# Enables GitHub auto-merge (squash) on agent PRs that carry no needs-human:* label.
+# Enables GitHub auto-merge (squash) on agent PRs that carry no needs-human:* label
+# AND whose current head commit was actually reviewed by an AI reviewer (MB-028):
+#   - CodeRabbit (app 347564) check `CodeRabbit` concluded `success`, or
+#   - Sourcery (app 48477) check `Sourcery review` concluded `success`.
+# A rate-limited CodeRabbit run concludes `neutral`, which is NOT evidence. Without
+# evidence the gate still passes (a human may merge) but auto-merge stays off.
+# The decision is re-evaluated when one of those reviewer checks completes.
 # GitHub then merges only after branch protection is satisfied (required checks + review).
 # Requires the ruleset in .github/rulesets/main.json (MB-004).
+#
+# Security: this workflow never checks out or runs PR code. Event fields reach the
+# scripts only through env variables.
 
 on:
   pull_request_target:
     types: [opened, labeled, unlabeled, synchronize, ready_for_review]
+  check_run:
+    types: [completed]
 
 permissions:
   contents: write
@@ -18,16 +29,49 @@ jobs:
     # Create a separate required check on the PR head (pull_request_target runs
     # on the base SHA). Do this BEFORE waiting for the per-PR decision lock.
     # A previous run completes only its own check ID, never this newer gate.
+    # check_run events: only the AI reviewers' checks, and only for a PR in this repo.
+    if: >-
+      github.event_name == 'pull_request_target' ||
+      ((github.event.check_run.app.id == 347564 || github.event.check_run.app.id == 48477) &&
+       github.event.check_run.pull_requests[0] != null)
     runs-on: ubuntu-latest
     outputs:
       check-id: ${{ steps.create.outputs.check-id }}
+      pr: ${{ steps.resolve.outputs.pr }}
+      head-sha: ${{ steps.resolve.outputs.head-sha }}
     steps:
-      - name: Block merging pending the current label decision
-        id: create
+      - name: Resolve the pull request and its head commit
+        id: resolve
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EVENT: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          CHECK_PR: ${{ github.event.check_run.pull_requests[0].number }}
+          CHECK_SHA: ${{ github.event.check_run.head_sha }}
+        run: |
+          if [ "$EVENT" = pull_request_target ]; then
+            echo "pr=$PR_NUMBER" >> "$GITHUB_OUTPUT"
+            echo "head-sha=$PR_HEAD_SHA" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # A reviewer check finished: act only if it is about the PR's current head.
+          CURRENT=$(gh api "repos/$REPO/pulls/$CHECK_PR" --jq .head.sha)
+          if [ "$CURRENT" != "$CHECK_SHA" ]; then
+            echo "Check is for $CHECK_SHA but PR #$CHECK_PR head is $CURRENT; nothing to do"
+            exit 0
+          fi
+          echo "pr=$CHECK_PR" >> "$GITHUB_OUTPUT"
+          echo "head-sha=$CHECK_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Block merging pending the current label and review decision
+        id: create
+        if: steps.resolve.outputs.head-sha != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ steps.resolve.outputs.head-sha }}
         run: |
           CHECK_ID=$(gh api --method POST "repos/$REPO/check-runs" \
             -f name=automerge-gate -f head_sha="$HEAD_SHA" \
@@ -36,19 +80,17 @@ jobs:
 
   decide:
     needs: gate
+    if: needs.gate.outputs.check-id != ''
     concurrency:
-      group: automerge-${{ github.event.pull_request.number }}
+      group: automerge-${{ needs.gate.outputs.pr }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
     steps:
       - name: Enable or disable auto-merge
-        # Other PRs still receive a successful required gate, but cannot enable auto-merge.
-        if: >-
-          github.event.pull_request.head.repo.full_name == github.repository &&
-          startsWith(github.head_ref, 'agent/') && !github.event.pull_request.draft
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR: ${{ github.event.pull_request.number }}
+          PR: ${{ needs.gate.outputs.pr }}
+          HEAD_SHA: ${{ needs.gate.outputs.head-sha }}
           REPO: ${{ github.repository }}
         run: |
           # Keep the required gate blocked until revocation succeeds. Exhausted
@@ -62,17 +104,51 @@ jobs:
             done
             return 1
           }
-          if ! LABELS=$(gh pr view "$PR" --repo "$REPO" --json labels --jq '.labels[].name'); then
-            echo "::error::Could not fetch current PR labels; disabling existing auto-merge"
+          if ! INFO=$(gh pr view "$PR" --repo "$REPO" \
+              --json labels,headRefName,headRefOid,isCrossRepository,isDraft); then
+            echo "::error::Could not fetch the PR; disabling existing auto-merge"
             disable_auto
             exit 1
           fi
+          # Other PRs still receive a successful required gate, but cannot enable auto-merge.
+          if [ "$(echo "$INFO" | jq -r '.isCrossRepository')" != false ] ||
+             [ "$(echo "$INFO" | jq -r '.isDraft')" != false ] ||
+             ! echo "$INFO" | jq -e '.headRefName | startswith("agent/")' > /dev/null; then
+            echo "Not a same-repo, ready agent/* PR: auto-merge is not managed here"
+            exit 0
+          fi
           # Escalations revoke auto-merge independently of ruleset availability.
-          if echo "$LABELS" | grep -q '^needs-human:'; then
+          if echo "$INFO" | jq -e '[.labels[].name | select(startswith("needs-human:"))] | length > 0' > /dev/null; then
             echo "Escalation label present: disabling auto-merge"
             disable_auto
             exit 0
           fi
+          # A newer push is decided by its own run; never enable auto-merge for an unchecked head.
+          if [ "$(echo "$INFO" | jq -r '.headRefOid')" != "$HEAD_SHA" ]; then
+            echo "Head moved past $HEAD_SHA: disabling auto-merge; the newer run decides"
+            disable_auto
+            exit 0
+          fi
+
+          # MB-028: fail closed unless an AI reviewer actually reviewed this head commit.
+          # A rate-limited CodeRabbit run concludes `neutral`; a pending one has no conclusion.
+          if ! REVIEWED=$(gh api "repos/$REPO/commits/$HEAD_SHA/check-runs?per_page=100" --jq '
+              [.check_runs[]
+               | select(.conclusion == "success")
+               | select((.app.id == 347564 and .name == "CodeRabbit") or
+                        (.app.id == 48477 and .name == "Sourcery review"))
+               | select((.output.title // "") | test("rate.?limit|skip|pause"; "i") | not)
+               | .name] | unique | join(",")'); then
+            echo "::error::Could not read the AI review checks; disabling existing auto-merge"
+            disable_auto
+            exit 1
+          fi
+          if [ -z "$REVIEWED" ]; then
+            echo "::notice::No completed AI review on $HEAD_SHA (CodeRabbit rate-limited or pending, Sourcery not done): auto-merge stays off until one finishes"
+            disable_auto
+            exit 0
+          fi
+          echo "AI review evidence on $HEAD_SHA: $REVIEWED"
 
           # Safety: without the required gate on main, `--auto` merges immediately (PR #13).
           # Refuse to enable auto-merge unless the default branch requires our check from GitHub Actions.
