@@ -256,3 +256,11 @@ tasks:
   depends_on: []
   labels:
   - needs-human:security
+- id: MB-029
+  title: 'Issue sync hardening (follow-up to #68 review): CI fails a PR that deletes a task from state/tasks.yaml (cancel instead); sync-issues reports issues whose task id is missing; re-check by task id just before creating an issue to avoid duplicates from overlapping manual runs'
+  role: builder
+  status: queued
+  priority: 3
+  milestone: live
+  depends_on: []
+  labels: []
