@@ -1,0 +1,11 @@
+id: MB-012
+title: 'World model v0: entity model for projects, roadmap, decisions, runs (doc + schema proposal)'
+role: planner
+status: done
+priority: 3
+milestone: mvp-genesis
+depends_on: []
+labels:
+- needs-human:schema
+claimed_by: https://claude.ai/code/session_01HiwMvqUiefUU14cXidYyQT
+pr: https://github.com/MinBitOrg/minbit/pull/19

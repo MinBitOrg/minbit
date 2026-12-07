@@ -9,7 +9,7 @@ then can still merge the PR. When a block is urgent, convert the PR to draft fir
 
 ## How to review (v1)
 
-1. Read the PR body, the linked task in `state/tasks.yaml`, and the full diff **against the PR's
+1. Read the PR body, the linked task in `state/tasks/<id>.yaml`, and the full diff **against the PR's
    base branch** (PRs may be stacked on another agent branch; diffing against `main` mixes changes).
 2. Check out the head and run what the PR claims: `cargo fmt --check`, `cargo clippy --all-targets
    -- -D warnings`, `cargo test`, `cargo run -q -- validate` in `core/` (plus `npm test` in `portal/`
@@ -25,7 +25,9 @@ then can still merge the PR. When a block is urgent, convert the PR to draft fir
 2. **Correctness:** do tests cover the new behaviour, including one failure case?
 3. **Escalation:** should any `needs-human:*` label be present that isn't? (dependencies, licence,
    security, schema, spend, release; changes to the merge gate itself — `automerge.yml`, the
-   ruleset, required check names — are `needs-human:security`). If yes, add it. The label blocks
+   ruleset, required check names — are `needs-human:security`; a change to `site/`, `brand/`, the site
+   generator, `pages.yml` or `state/roadmap.yaml` beyond a factual refresh or a meaning-neutral fix is
+   `needs-human:release`; classify it against ADR-0018). If yes, add it. The label blocks
    the merge only once the automerge workflow has disabled auto-merge; if the block is urgent,
    convert the PR to draft first, then add the label.
 4. **State hygiene:** task status, PR link and ledger entry updated? No stale statuses introduced

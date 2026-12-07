@@ -9,7 +9,7 @@ of truth; an admin applies it, see [genesis step 3](../genesis/README.md#steps))
 | Check | Source | What it runs | Reproduce locally |
 |---|---|---|---|
 | `rust` | [`ci.yml`](../.github/workflows/ci.yml) (GitHub Actions) | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` | same commands in `core/` |
-| `state` | `ci.yml` | `check-jsonschema` of `state/workspace.yaml` and `state/tasks.yaml` against `state/schema/`; every `state/ledger/*.jsonl` line and `state/ledger/*/*.json` file is validated against the ledger entry schema | `pip install check-jsonschema`, then the commands in the `state` job |
+| `state` | `ci.yml` | `check-jsonschema` of `state/workspace.yaml`, `state/projects.yaml`, `state/roadmap.yaml` and every `state/tasks/*.yaml` against `state/schema/`; every `state/ledger/*.jsonl` line and `state/ledger/*/*.json` file is validated against the ledger entry schema | `pip install check-jsonschema`, then the commands in the `state` job |
 | `portal` | `ci.yml` | `npm ci`, `npm run lint`, `npm test` (`vitest run`), `npm run build` | `npm ci && npm run lint && npm test && npm run build` in `portal/` |
 | `CodeRabbit` | CodeRabbit app | Reports on every PR. **Passes even when rate-limited ("Review rate limited"), so green does not guarantee a review**; see [AI reviewers](#ai-reviewers) | — |
 | `automerge-gate` | [`automerge.yml`](../.github/workflows/automerge.yml) | Passes once the label and AI-review decision for the current head is made; blocks merging while it is pending | — |
@@ -39,8 +39,10 @@ GitHub then merges once every check above is green. Labeled PRs wait for the mai
 
 Without review evidence the gate still passes, so a human can merge, but auto-merge stays off.
 The decision runs again when a reviewer check completes on the PR's current head (`check_run`
-event), so a PR auto-merges as soon as a late review lands. After a new push, the new head needs
-its own review. If no reviewer ever finishes (for example CodeRabbit stays rate-limited and Sourcery
+event), so a PR auto-merges as soon as a late review lands. *Not yet verified:* GitHub may not start
+workflows for `check_run` events on heads that also have Actions checks; if so, a late review only
+counts at the PR's next event. Auto-merge is bound to the reviewed commit (`--match-head-commit`).
+After a new push, the new head needs its own review. If no reviewer ever finishes (for example CodeRabbit stays rate-limited and Sourcery
 is out of quota), the PR waits; comment `@coderabbitai review` later or merge it yourself.
 
 ## AI reviewers
@@ -55,7 +57,7 @@ coverage shows only in its own `Sourcery review` check and comments. Since MB-02
 real review from one of them (see [Auto-merge](#auto-merge)); the required check alone is not enough.
 
 Both are advisory for correctness (CLAUDE.md precedence: maintainer > ADRs/CLAUDE.md > CI > MinBit
-reviewer > AI reviewers). Backup and monitoring work: MB-024 to MB-027 in `state/tasks.yaml`.
+reviewer > AI reviewers). Backup and monitoring work: MB-024 to MB-027 in `state/tasks/`.
 
 ## Changing CI
 

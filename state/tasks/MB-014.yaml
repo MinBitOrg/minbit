@@ -1,0 +1,11 @@
+id: MB-014
+title: 'Heartbeat effective queue: skip tasks that already have an open agent PR'
+role: builder
+status: done
+priority: 2
+milestone: mvp-genesis
+depends_on:
+- MB-013
+labels: []
+claimed_by: https://claude.ai/code/session_01HiwMvqqZXW7z89MXos4qYh
+pr: https://github.com/MinBitOrg/minbit/pull/31

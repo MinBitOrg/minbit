@@ -23,6 +23,7 @@ Agents may only create `proposed` ADRs; the maintainer accepts them.
 | 0015 | Portal backend and AI gateway | open |
 | 0016 | Subscription usage policy | accepted |
 | 0017 | Environment factory (IaC) | open |
+| 0018 | [Which site changes need the maintainer](0018-site-change-approval.md) | accepted (MB-035) |
 
 Decisions marked accepted without a file yet are summarised in the kickoff doc and will be written
 up by agents as `docs/adr/` files (planner tasks).

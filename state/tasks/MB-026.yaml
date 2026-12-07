@@ -1,0 +1,11 @@
+id: MB-026
+title: 'Claude review fallback: workflow runs claude-code-action review only when CodeRabbit is rate-limited (CLAUDE_CODE_OAUTH_TOKEN from the maintainer)'
+role: builder
+status: queued
+priority: 3
+milestone: live
+depends_on:
+- MB-025
+labels:
+- needs-human:security
+- needs-human:spend

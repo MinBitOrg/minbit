@@ -1,15 +1,12 @@
-# World model v0 — draft schemas
+# World model v0
 
-Proposal for [ADR-0012](../adr/0012-world-model-representation.md). **Not live**: nothing here is
-read by `minbit` or CI. If the ADR is accepted, an implementing task moves these to `state/schema/`,
-creates `state/projects.yaml` and `state/roadmap.yaml`, and extends `minbit validate`.
+Live since MB-018 ([ADR-0012](../adr/0012-world-model-representation.md)). The drafts that were
+here moved into `state/`:
 
-| File | Becomes |
-|---|---|
-| `projects.schema.json` | `state/schema/projects.schema.json` |
-| `roadmap.schema.json` | `state/schema/roadmap.schema.json` |
-| `task-delta.schema.json` | two optional fields merged into `state/schema/tasks.schema.json` |
-| `examples/*.yaml` | first content of `state/projects.yaml`, `state/roadmap.yaml` |
+| What | File | Schema |
+|---|---|---|
+| Projects | `state/projects.yaml` | `state/schema/projects.schema.json` |
+| Roadmap (milestones, definitions of done) | `state/roadmap.yaml` | `state/schema/roadmap.schema.json` |
+| Tasks, one file each | `state/tasks/MB-NNN.yaml` | `state/schema/task.schema.json` |
 
-Check the examples: `check-jsonschema --schemafile projects.schema.json examples/projects.yaml`
-(same for `roadmap`).
+`minbit validate` checks the references between them (ADR-0012 rule 3).

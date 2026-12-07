@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/MinBitOrg/minbit/docs/world-model/projects.schema.json",
-  "title": "MinBit projects (PROPOSAL for state/projects.yaml, ADR-0012)",
+  "$id": "https://github.com/MinBitOrg/minbit/state/schema/projects.schema.json",
+  "title": "MinBit projects (state/projects.yaml, ADR-0012)",
   "type": "object",
   "additionalProperties": false,
   "required": ["projects"],

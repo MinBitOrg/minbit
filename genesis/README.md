@@ -10,7 +10,7 @@ The same steps are meant to be reproducible elsewhere; host-specific parts are m
 - [ ] Labels synced (`scripts/sync-labels.sh`), auto-merge enabled in repo settings.
 - [ ] AI reviewers installed on the repo (CodeRabbit, Sourcery; optionally Copilot code review) — free on public repos.
 - [ ] `state/workspace.yaml` initialised; `minbit status` runs.
-- [ ] Issues mirror `state/tasks.yaml` (`scripts/sync-issues.py`; kept in sync by the `issues-sync` workflow).
+- [ ] Issues mirror `state/tasks/` (`scripts/sync-issues.py`; kept in sync by the `issues-sync` workflow).
 - [ ] Heartbeat scheduled *(Claude: scheduled task using [`heartbeat-prompt.md`](heartbeat-prompt.md))*.
 - [ ] Digest delivery works (push notification + GitHub digest issue).
 - [ ] Kill switch tested: disabling the heartbeat stops all work; `minbit pause` is respected.

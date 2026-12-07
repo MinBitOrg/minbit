@@ -169,7 +169,8 @@ jobs:
             disable_auto
             exit 1
           fi
-          gh pr merge "$PR" --repo "$REPO" --auto --squash
+          # Bind auto-merge to the reviewed commit: GitHub refuses it if the head moves on.
+          gh pr merge "$PR" --repo "$REPO" --auto --squash --match-head-commit "$HEAD_SHA"
 
       - name: Complete this run's merge gate
         if: always()

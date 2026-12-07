@@ -1,0 +1,10 @@
+id: MB-003
+title: 'minbit digest: render the daily digest (markdown) from tasks + ledger'
+role: builder
+status: done
+priority: 2
+milestone: mvp-genesis
+depends_on: []
+labels: []
+claimed_by: session_01HiwMvoBfBaYSNpnr2pWbQC
+pr: https://github.com/MinBitOrg/minbit/pull/22

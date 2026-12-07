@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keep GitHub issues in sync with state/tasks.yaml (the source of truth).
+"""Keep GitHub issues in sync with state/tasks/ (one file per task, the source of truth).
 
 For every task MB-NNN:
   - no issue yet            -> create it (labels, milestone); close it at once if the task is finished
@@ -8,7 +8,7 @@ For every task MB-NNN:
   - task not finished       -> reopen the issue if it was closed
 Milestones whose tasks are all finished are closed; milestones with open tasks are (re)opened.
 A milestone is not closed in a run where one of its tasks failed to sync.
-Tasks are never deleted from state/tasks.yaml (they are cancelled), so issues are never orphaned.
+Tasks are never deleted from state/tasks/ (they are cancelled), so issues are never orphaned.
 
 Usage: python3 scripts/sync-issues.py [--repo MinBitOrg/minbit] [--dry-run]
 Only the first-party repo is accepted (CLAUDE.md: no outbound actions on other repositories).
@@ -70,7 +70,7 @@ def title_for(t: dict) -> str:
 def body_for(t: dict) -> str:
     deps = ", ".join(t.get("depends_on") or []) or "none"
     return (
-        f"Mirrors `state/tasks.yaml` → **{t['id']}** (the state file is the source of truth; "
+        f"Mirrors `state/tasks/{t['id']}.yaml` → **{t['id']}** (the state file is the source of truth; "
         f"this issue is synced by `scripts/sync-issues.py`).\n\n"
         f"- Role: `{t['role']}`\n- Priority: {t['priority']}\n- Milestone: `{t.get('milestone', '-')}`\n"
         f"- Depends on: {deps}\n"
@@ -91,7 +91,10 @@ def main() -> int:
         print(("would " if dry else "") + msg)
         return None if dry else fn(*args, **kw)
 
-    tasks = yaml.safe_load((ROOT / "state/tasks.yaml").read_text())["tasks"]
+    tasks = sorted(
+        (yaml.safe_load(p.read_text()) for p in (ROOT / "state/tasks").glob("*.yaml")),
+        key=lambda t: int(t["id"].split("-")[1]),
+    )
     try:
         milestones = {m["title"]: m for m in paged(f"repos/{repo}/milestones?state=all&per_page=100")}
         labels = {lab["name"] for lab in paged(f"repos/{repo}/labels?per_page=100")}
@@ -156,7 +159,7 @@ def main() -> int:
                     do(f"label #{n} ({tid}): {', '.join(missing)}", api,
                        f"repos/{repo}/issues/{n}/labels", "POST", labels=missing)
             if finished and issue["state"] == "open":
-                note = f"Done in {t['pr']}." if status == "done" and t.get("pr") else f"Task is `{status}` in `state/tasks.yaml`."
+                note = f"Done in {t['pr']}." if status == "done" and t.get("pr") else f"Task is `{status}` in `state/tasks/{tid}.yaml`."
                 # Close first, then comment: a failed close is retried next run without a duplicate comment.
                 do(f"close #{issue['number']} ({tid}, {status}, state_reason={FINISHED[status]})", api,
                    f"repos/{repo}/issues/{issue['number']}", "PATCH", state="closed", state_reason=FINISHED[status])

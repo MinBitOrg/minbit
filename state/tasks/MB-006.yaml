@@ -1,0 +1,11 @@
+id: MB-006
+title: 'Experiment: can a Claude Code cloud session run codex exec with a ChatGPT Go login? (report only)'
+role: researcher
+status: done
+priority: 3
+milestone: mvp-genesis
+depends_on: []
+labels:
+- needs-human:security
+claimed_by: https://claude.ai/code/session_01HiwMvposK5itynNeXDdiww
+pr: https://github.com/MinBitOrg/minbit/pull/17

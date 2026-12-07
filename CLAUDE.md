@@ -38,7 +38,7 @@ Add the label (and say why in the PR body) when the change:
 | `needs-human:security` | auth, secrets, sandboxing, network exposure, or any security finding |
 | `needs-human:schema` | changes `state/schema/` or any persisted data format |
 | `needs-human:spend` | would raise cost (new paid service, bigger model, more frequent heartbeat) |
-| `needs-human:release` | prepares a tag, release or public announcement |
+| `needs-human:release` | prepares a tag, release or public announcement, or changes the public site beyond a factual refresh or a meaning-neutral fix ([ADR-0018](docs/adr/0018-site-change-approval.md)) |
 
 Labeled PRs are **never** auto-merged. Unlabeled PRs auto-merge when CI and review pass.
 When in doubt, label. Over-escalating is cheap; a wrong silent merge is not.
@@ -61,6 +61,6 @@ When in doubt, label. Over-escalating is cheap; a wrong silent merge is not.
 
 ## 6. Where things live
 
-- World model: `state/` (`workspace.yaml`, `tasks.yaml`, `ledger/YYYY-MM/*.json`, one file per run; legacy `ledger/*.jsonl`), schemas in `state/schema/`.
+- World model: `state/` (`workspace.yaml`, `projects.yaml`, `roadmap.yaml`, `tasks/MB-NNN.yaml` one file per task, `ledger/YYYY-MM/*.json`, one file per run; legacy `ledger/*.jsonl`), schemas in `state/schema/`.
 - Decisions: `docs/adr/`. Propose new ADRs as `docs/adr/NNNN-title.md` with status `proposed`.
 - Roles: `roles/`. Genesis and heartbeat prompts: `genesis/`.

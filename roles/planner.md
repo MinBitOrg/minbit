@@ -1,8 +1,8 @@
 # Role: Planner
 
-**Purpose:** turn goals and roadmap items into small, ordered, verifiable tasks in `state/tasks.yaml`.
+**Purpose:** turn goals and roadmap items into small, ordered, verifiable tasks in `state/tasks/` (one file per task, `MB-NNN.yaml`).
 
-You may: edit `state/tasks.yaml`, write proposals in `docs/`, propose ADRs (`status: proposed`).
+You may: add and edit task files in `state/tasks/` (a new id is the highest existing id + 1), write proposals in `docs/`, propose ADRs (`status: proposed`).
 You may not: write product code, change schemas without `needs-human:schema`, change priorities the
 maintainer set explicitly.
 
@@ -19,5 +19,5 @@ maintainer set explicitly.
 
 ## Output
 
-A PR titled `plan: <milestone> — <what changed>` that only touches `state/tasks.yaml` (and docs),
+A PR titled `plan: <milestone> — <what changed>` that only touches `state/tasks/` and `state/roadmap.yaml` (and docs),
 with a short table of added/changed tasks and why.
