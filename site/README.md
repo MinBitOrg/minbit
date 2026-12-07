@@ -1,7 +1,7 @@
 # site/ — the MinBit explainer
 
-One static page (plain HTML, CSS, JS; no build step, no external requests), published to GitHub Pages
-by [`.github/workflows/pages.yml`](../.github/workflows/pages.yml).
+One static page (plain HTML, CSS, JS; no build step, no external requests), live at
+<https://minbitorg.github.io/minbit/>, published by [`.github/workflows/pages.yml`](../.github/workflows/pages.yml).
 Preview: `python3 -m http.server -d site`. Check: `python3 scripts/check-site.py`.
 
 ## Rules for anyone (agent or human) editing it
@@ -19,7 +19,7 @@ Preview: `python3 -m http.server -d site`. Check: `python3 scripts/check-site.py
 - **Works without JavaScript**: finished mark, complete illustrations, full step list.
 - **Accessible:** WCAG AA contrast, `<title>` + `<desc>` on every diagram, keyboard-reachable
   controls, readable at 360 px. Diagrams are 360 units wide so their text stays full size on a phone.
-- **Public-facing:** changes here carry `needs-human:release`.
+- **Public-facing:** changes here carry `needs-human:release` (see *Approval* below).
 
 ## Image plan: one picture per section
 
@@ -45,6 +45,49 @@ The mark in the rail (desktop) or header (phone) assembles as the page is read: 
 step. At the end it returns to centre and stays, as the design system's "done" state requires.
 It is decorative (`aria-hidden`) and never carries information the text doesn't.
 
+## Keeping it in sync
+
+The page must stay true, simple and easy to read as MinBit changes, without the maintainer
+editing it. Three layers do that, from cheap and automatic to slow and careful. Tasks MB-029 to
+MB-035 build them (milestone `live`).
+
+| Layer | When | Who | What it keeps right |
+|---|---|---|---|
+| **1. Generated** | Every deploy: each merge to `main` plus once a day | `pages.yml` runs `minbit site` (no agent, no tokens) | Status table, task counts per milestone, last runs, roadmap with definitions of done, and two progress pictures drawn from `state/` |
+| **2. Checked** | Every PR | CI (`check-site.py`) | Every `src:` link resolves; diagrams have text; colours and logos match `brand/`; the six labels match `state/workspace.yaml` |
+| **3. Reviewed** | After a merged PR changes a file the page cites (the heartbeat queues a task); and once a week | Builder task per change; weekly docs audit by the reviewer role, which files its findings as tasks | Hand-written text: claims, plain language, pictures still telling the truth |
+
+### Rules for each layer
+
+- **Generated parts** sit between `<!-- minbit:NAME -->` and `<!-- /minbit:NAME -->` markers in
+  `index.html`; today: `cli`, `status` and `roadmap`. The committed text between the markers is a
+  dated fallback; the deploy replaces it. MB-029 adds markers for any new generated block.
+  Generated output is never committed, so parallel agent PRs cannot conflict on it.
+- **Progress pictures** use the image plan's block-art rules, including at most one lit bit per
+  picture. Tasks: one square per task, grouped by milestone; done = `ink`, queued = dashed
+  outline, and the single `bit` square is the task in progress (or the latest done). Runs: one
+  `ink` square per run from the ledger, titled with its status word; the latest run is the bit.
+- **Queueing refresh tasks is idempotent.** Each heartbeat looks at PRs merged in the last 7 days
+  that changed a cited file or `docs/`, also when they touched `site/` (the builder may conclude
+  nothing needs changing), and queues `site: refresh after #N` only if no task with that title
+  exists. A crashed or overlapping run therefore neither loses nor duplicates work.
+- **A doc refresh task** changes only the sections whose sources changed, keeps every claim
+  linked, separates what exists from what is planned, and updates the dates it touches.
+- **The weekly audit** reads the page top to bottom on a 360 px screen, checks each claim against
+  its source, and files each problem as a task titled `site: …` (same deduplication by title). The
+  digest then shows them like any other task. The audit never edits the page itself.
+- **Approval:** today every change to `site/` and to what the deployed page shows carries
+  `needs-human:release`; the site tasks carry it in `state/tasks.yaml` too. Whether factual
+  refreshes and generated parts may merge without the maintainer is an open decision (MB-035).
+  Until it is decided, `pages.yml` deploys only on changes to `site/` (as today), so a
+  state-only PR cannot change the public page: MB-030 depends on MB-035.
+
+### Docs published with the site
+
+Later, the explainer links to readable versions of the repo's own docs: decisions (`docs/adr/`),
+roles, genesis and CI. Whether they are rendered as pages here or stay links to GitHub, and whether
+that needs a Markdown dependency, is a proposal task (MB-034). Until then, links to GitHub.
+
 ## Third-party files
 
 `assets/fonts/`: JetBrains Mono and IBM Plex Sans (latin subsets, from the `@fontsource` npm
@@ -52,5 +95,6 @@ packages v5.3.0), under the SIL Open Font License 1.1; licence texts sit next to
 self-hosted so the page makes no request to any other site.
 
 The "Live today" table, the terminal sample and the roadmap section are hand-written, dated snapshots
-(last: 7 December 2026); the roadmap follows `docs/world-model/examples/roadmap.yaml`. Generating it from `state/` is a proposed
+(last: 7 December 2026) until layer 1 replaces them; the roadmap follows
+`docs/world-model/examples/roadmap.yaml`. Generating it from `state/` is a proposed
 follow-up (`minbit site`).

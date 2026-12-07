@@ -256,3 +256,68 @@ tasks:
   depends_on: []
   labels:
   - needs-human:security
+- id: MB-029
+  title: 'minbit site: write a copy of site/ with the marked blocks (status, task counts per milestone, last runs, roadmap with definitions of done) filled from state/; no new dependencies (site/README.md, Keeping it in sync, layer 1)'
+  role: builder
+  status: queued
+  priority: 2
+  milestone: live
+  depends_on:
+  - MB-018
+  labels:
+  - needs-human:release
+- id: MB-030
+  title: 'pages.yml: build core/ and deploy the output of minbit site; remove the push path filter so every push to main redeploys, and add a daily schedule (layer 1)'
+  role: builder
+  status: queued
+  priority: 2
+  milestone: live
+  depends_on:
+  - MB-029
+  - MB-035
+  labels:
+  - needs-human:security
+  - needs-human:release
+- id: MB-031
+  title: 'minbit site draws the two progress pictures as block-art SVG with title and desc, at most one lit bit each: tasks by milestone (done ink, queued dashed, the task in progress is the bit); runs from the ledger (ink squares titled with their status word, the latest run is the bit) (layer 1)'
+  role: builder
+  status: queued
+  priority: 3
+  milestone: live
+  depends_on:
+  - MB-029
+  labels:
+  - needs-human:release
+- id: MB-032
+  title: 'check-site.py drift checks: site colours equal brand/tokens.json, site logos equal brand/logo/, the six labels equal state/workspace.yaml; add --cited to list the repo files the page cites; propose making the check job required (layer 2)'
+  role: builder
+  status: queued
+  priority: 2
+  milestone: live
+  depends_on: []
+  labels: []
+- id: MB-033
+  title: 'Heartbeat docs sync, idempotent: for each PR merged in the last 7 days that changed a file from check-site.py --cited or docs/ (also when it touched site/), queue "site: refresh after #N" unless a task with that title exists; once a week the reviewer role audits the page (new section in roles/reviewer.md) and files each finding as a "site: ..." task (layer 3)'
+  role: builder
+  status: queued
+  priority: 2
+  milestone: live
+  depends_on:
+  - MB-032
+  labels: []
+- id: MB-034
+  title: 'Proposal: publish the repo docs with the explainer (ADRs, roles, genesis, CI) as pages or as GitHub links; say whether Markdown rendering needs a dependency'
+  role: planner
+  status: queued
+  priority: 3
+  milestone: live
+  depends_on: []
+  labels: []
+- id: MB-035
+  title: 'Proposal for the maintainer: which site/ changes may merge without needs-human:release (generated parts, factual refreshes of existing claims) and which still need it (new claims, design, brand)'
+  role: planner
+  status: queued
+  priority: 2
+  milestone: live
+  depends_on: []
+  labels: []
