@@ -1,6 +1,10 @@
-use anyhow::{bail, Result};
+use anyhow::{bail, Context, Result};
+use chrono::{DateTime, Duration, Local};
 use clap::{Parser, Subcommand, ValueEnum};
-use minbit::{find_state_dir, now, LedgerEntry, Mode, Outcome, State, Status};
+use minbit::{
+    find_state_dir, now, parse_prs, LedgerEntry, Mode, Outcome, State, Status, UsageEstimate,
+};
+use std::io::Read;
 use std::path::PathBuf;
 
 /// MinBit Workspace CLI — read and change the workspace's world model.
@@ -18,10 +22,15 @@ struct Cli {
 enum Cmd {
     /// Show lifecycle mode, budget and task counts
     Status,
-    /// Print the next task an agent should pick up (exit code 3 if none)
+    /// Print the next task an agent should pick up (exit 3 if none; exit 4 if until-done is
+    /// complete, after stopping the workspace)
     Next {
         #[arg(long)]
         json: bool,
+        /// File with PR JSON ("-" for stdin), as for `reconcile`: skip tasks that already have an
+        /// open agent PR (branch `agent/<task-id>-…` or the task's linked PR)
+        #[arg(long)]
+        prs: Option<String>,
     },
     /// Claim a queued task for a session
     Claim {
@@ -29,7 +38,7 @@ enum Cmd {
         #[arg(long)]
         session: String,
     },
-    /// Set a task's status
+    /// Set a task's status (stops an until-done workspace once its milestone is finished)
     SetStatus {
         task: String,
         status: StatusArg,
@@ -70,9 +79,40 @@ enum Cmd {
         session: Option<String>,
         #[arg(long)]
         pr: Option<String>,
+        /// Model that did the run (e.g. claude-opus-5-5)
+        #[arg(long)]
+        model: Option<String>,
+        /// Rough size of the run: low (orientation/skip), medium (normal task), high (long run)
+        #[arg(long, value_enum)]
+        usage_estimate: Option<UsageArg>,
+    },
+    /// Summarise usage from the ledger (default: the last 7 days)
+    Usage {
+        /// Only ledger entries at or after this RFC 3339 time (overrides --days)
+        #[arg(long)]
+        since: Option<String>,
+        /// Window length in days, ending now
+        #[arg(long, default_value_t = 7)]
+        days: i64,
+    },
+    /// Render the daily digest (Markdown) from tasks + ledger
+    Digest {
+        /// Only ledger entries at or after this RFC 3339 time (default: 24 hours ago)
+        #[arg(long)]
+        since: Option<String>,
     },
     /// Check the state files for structural problems (exit code 1 if any)
     Validate,
+    /// Sync in_review tasks with their PRs: merged → done, closed unmerged → queued.
+    /// Reads PR JSON from `gh api 'repos/{owner}/{repo}/pulls?state=all' --paginate`
+    Reconcile {
+        /// File with the PR JSON ("-" for stdin)
+        #[arg(long, default_value = "-")]
+        prs: String,
+        /// Print the changes without writing state
+        #[arg(long)]
+        dry_run: bool,
+    },
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -127,6 +167,36 @@ impl From<OutcomeArg> for Outcome {
     }
 }
 
+#[derive(Clone, Copy, ValueEnum)]
+enum UsageArg {
+    Low,
+    Medium,
+    High,
+}
+
+impl From<UsageArg> for UsageEstimate {
+    fn from(u: UsageArg) -> Self {
+        match u {
+            UsageArg::Low => UsageEstimate::Low,
+            UsageArg::Medium => UsageEstimate::Medium,
+            UsageArg::High => UsageEstimate::High,
+        }
+    }
+}
+
+/// Read PR JSON from a file, or from stdin when `src` is "-".
+fn read_input(src: &str) -> Result<String> {
+    if src == "-" {
+        let mut s = String::new();
+        std::io::stdin()
+            .read_to_string(&mut s)
+            .context("reading PR JSON from stdin")?;
+        Ok(s)
+    } else {
+        std::fs::read_to_string(src).with_context(|| format!("reading {src}"))
+    }
+}
+
 fn main() -> Result<()> {
     let cli = Cli::parse();
     let dir = match cli.state {
@@ -165,7 +235,18 @@ fn main() -> Result<()> {
                 println!("⚠ not accepting work");
             }
         }
-        Cmd::Next { json } => {
+        Cmd::Next { json, prs } => {
+            let prs = match prs {
+                Some(src) => {
+                    let json = read_input(&src)?;
+                    // Empty input usually means the PR fetch failed; an empty list is `[]`.
+                    if json.trim().is_empty() {
+                        bail!("--prs {src}: no PR JSON (did the PR fetch fail? an empty list is `[]`)");
+                    }
+                    parse_prs(&json)?
+                }
+                None => Vec::new(),
+            };
             if !state.workspace.lifecycle.mode.accepts_work() {
                 eprintln!(
                     "workspace is {:?}; no work to pick up",
@@ -173,7 +254,15 @@ fn main() -> Result<()> {
                 );
                 std::process::exit(3);
             }
-            match state.next_task() {
+            if state.stop_if_until_done_complete() {
+                state.save()?;
+                eprintln!(
+                    "{}; workspace stopped — commit state/workspace.yaml, then disable the heartbeat",
+                    state.workspace.lifecycle.reason.as_deref().unwrap_or("until-done complete")
+                );
+                std::process::exit(4);
+            }
+            match state.next_task_with_prs(&prs) {
                 Some(t) if json => println!("{}", serde_json::to_string_pretty(t)?),
                 Some(t) => println!("{} [{}] p{} — {}", t.id, t.role, t.priority, t.title),
                 None => {
@@ -189,8 +278,20 @@ fn main() -> Result<()> {
         }
         Cmd::SetStatus { task, status, pr } => {
             state.set_status(&task, status.into(), pr)?;
+            let stopped = state.stop_if_until_done_complete();
             state.save()?;
             println!("{task} updated");
+            if stopped {
+                println!(
+                    "{}; workspace stopped",
+                    state
+                        .workspace
+                        .lifecycle
+                        .reason
+                        .as_deref()
+                        .unwrap_or("until-done complete")
+                );
+            }
         }
         Cmd::Start { mode, reason } => {
             let m = match mode {
@@ -225,19 +326,65 @@ fn main() -> Result<()> {
             summary,
             session,
             pr,
+            model,
+            usage_estimate,
         } => {
-            if summary.chars().count() > 280 {
-                bail!("summary longer than 280 characters");
-            }
-            let path = state.append_ledger(&LedgerEntry {
+            let entry = LedgerEntry {
                 ts: now(),
                 task,
                 session,
                 outcome: outcome.into(),
                 summary,
                 pr,
-            })?;
+                model,
+                usage_estimate: usage_estimate.map(Into::into),
+            };
+            entry.validate()?;
+            let path = state.append_ledger(&entry)?;
             println!("ledger += {}", path.display());
+        }
+        Cmd::Digest { since } => {
+            let since = match since {
+                Some(s) => DateTime::parse_from_rfc3339(&s)
+                    .with_context(|| format!("--since {s:?} is not RFC 3339"))?,
+                None => (Local::now() - Duration::hours(24)).fixed_offset(),
+            };
+            let ledger = state.read_ledger()?;
+            print!("{}", state.digest(&ledger, since));
+        }
+        Cmd::Usage { since, days } => {
+            let since = match since {
+                Some(s) => DateTime::parse_from_rfc3339(&s)
+                    .with_context(|| format!("--since {s:?} is not RFC 3339"))?,
+                None => {
+                    if days <= 0 {
+                        bail!("--days must be positive");
+                    }
+                    Duration::try_days(days)
+                        .and_then(|d| Local::now().checked_sub_signed(d))
+                        .context("--days is out of range")?
+                        .fixed_offset()
+                }
+            };
+            let ledger = state.read_ledger()?;
+            print!("{}", state.usage_summary(&ledger, since));
+        }
+        Cmd::Reconcile { prs, dry_run } => {
+            let json = read_input(&prs)?;
+            let changes = state.reconcile(&parse_prs(&json)?);
+            for c in &changes {
+                println!("{} → {:?} ({})", c.task, c.to, c.pr);
+            }
+            if changes.is_empty() {
+                println!("nothing to reconcile");
+            }
+            if !dry_run && !changes.is_empty() {
+                let stopped = state.stop_if_until_done_complete();
+                state.save()?;
+                if stopped {
+                    println!("until-done complete; workspace stopped");
+                }
+            }
         }
         Cmd::Validate => {
             let problems = state.validate();

@@ -10,14 +10,14 @@ Agents may only create `proposed` ADRs; the maintainer accepts them.
 | 0002 | Core language: Rust | accepted |
 | 0003 | Hosting: Phase A, Claude-native | accepted |
 | 0004 | Agent runtimes | accepted (Phase A) |
-| 0005 | Orchestration and durable state beyond Phase A | open (MB-011) |
+| 0005 | [Orchestration and durable state beyond Phase A](0005-orchestration-and-durable-state.md) | proposed (MB-011) |
 | 0006 | Repo topology and promotion | accepted (Phase A) |
 | 0007 | Isolation model | open |
 | 0008 | LLM access and cost control | accepted (Phase A) |
 | 0009 | Observability | accepted (Phase A) |
 | 0010 | Human-in-the-loop policy | accepted |
 | 0011 | Secrets and identity | open |
-| 0012 | World model representation | open (MB-012) |
+| 0012 | [World model representation](0012-world-model-representation.md) | accepted (MB-012, #19) |
 | 0013 | Licensing policy for rewrites and reverse engineering | open |
 | 0014 | Project licence: AGPL-3.0-or-later | accepted |
 | 0015 | Portal backend and AI gateway | open |

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/MinBitOrg/minbit/state/schema/ledger-entry.schema.json",
-  "title": "MinBit run ledger entry (one JSON object per line in state/ledger/YYYY-MM.jsonl)",
+  "title": "MinBit run ledger entry (one per file in state/ledger/YYYY-MM/<YYYYMMDDTHHMMSSZ>-<task>.json; legacy: one per line in state/ledger/YYYY-MM.jsonl)",
   "type": "object",
   "additionalProperties": false,
   "required": ["ts", "task", "outcome", "summary"],
@@ -11,6 +11,8 @@
     "session": { "type": "string" },
     "outcome": { "enum": ["pr_opened", "done", "failed", "blocked", "skipped", "rate_limited"] },
     "summary": { "type": "string", "maxLength": 280 },
-    "pr": { "type": "string" }
+    "pr": { "type": "string" },
+    "model": { "type": "string", "maxLength": 80 },
+    "usage_estimate": { "enum": ["low", "medium", "high"] }
   }
 }

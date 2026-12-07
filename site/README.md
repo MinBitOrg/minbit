@@ -34,7 +34,7 @@ most one lit bit per picture. Each picture places its pieces in order when it sc
 | 04 | Team | Four figures, the bit between builder and reviewer | Roles are separate; a change is passed for review |
 | 05 | Human gate | Two lanes: one flows, one stops at a bar before a figure | Routine work merges; six kinds of change wait for a person |
 | 06 | Status | Ledger rows with a new bit starting the next line | Every run is written down; real CLI output next to it |
-| 07 | Roadmap | Staircase of four columns, one block placed | Four phases; only the first is under way |
+| 07 | Roadmap | Staircase of four columns, one block placed | Four milestones from the roadmap file; only the first is under way |
 | 08 | Run your own | Empty grid, figures as dashed outlines, first bit placed | Genesis starts from nothing but this repository |
 | end | Finale | The complete mark | The thing that was being built all along |
 
@@ -51,5 +51,6 @@ It is decorative (`aria-hidden`) and never carries information the text doesn't.
 packages v5.3.0), under the SIL Open Font License 1.1; licence texts sit next to them. They are
 self-hosted so the page makes no request to any other site.
 
-The "Live today" table is a hand-written, dated snapshot. Generating it from `state/` is a proposed
+The "Live today" table, the terminal sample and the roadmap section are hand-written, dated snapshots
+(last: 7 December 2026); the roadmap follows `docs/world-model/examples/roadmap.yaml`. Generating it from `state/` is a proposed
 follow-up (`minbit site`).

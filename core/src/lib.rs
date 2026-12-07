@@ -5,9 +5,9 @@
 //! and change it.
 
 use anyhow::{bail, Context, Result};
-use chrono::{DateTime, FixedOffset, Local, SecondsFormat};
+use chrono::{DateTime, FixedOffset, Local, SecondsFormat, Utc};
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -132,6 +132,19 @@ pub enum Outcome {
     RateLimited,
 }
 
+/// Rough size of a run. Subscription plans do not expose token counts (ADR-0016), so runs
+/// self-report a coarse bucket instead of a number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UsageEstimate {
+    /// Orientation only: status, a skip, a quick check.
+    Low,
+    /// A normal task: read some files, write a focused change, run the checks.
+    Medium,
+    /// Long or wide run: many files, repeated build/test cycles, several PRs touched.
+    High,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LedgerEntry {
@@ -143,6 +156,25 @@ pub struct LedgerEntry {
     pub summary: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pr: Option<String>,
+    /// Model that did the run, as the session reports it (e.g. `claude-opus-5-5`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// Self-reported size of the run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage_estimate: Option<UsageEstimate>,
+}
+
+impl LedgerEntry {
+    /// Length limits from `state/schema/ledger-entry.schema.json`, checked before appending.
+    pub fn validate(&self) -> Result<()> {
+        if self.summary.chars().count() > 280 {
+            bail!("summary longer than 280 characters");
+        }
+        if self.model.as_ref().is_some_and(|m| m.chars().count() > 80) {
+            bail!("model longer than 80 characters");
+        }
+        Ok(())
+    }
 }
 
 // ---------- the state directory ----------
@@ -167,8 +199,130 @@ pub fn find_state_dir(start: &Path) -> Result<PathBuf> {
     )
 }
 
+/// `https://github.com/o/r/pull/21` -> `21`; anything else is returned unchanged.
+fn pr_number(url: &str) -> &str {
+    url.rsplit_once("/pull/")
+        .map(|(_, n)| n.trim_end_matches('/'))
+        .unwrap_or(url)
+}
+
+/// Whether two PR URLs point at the same pull request (ignores a trailing slash and case).
+fn same_pr(a: &str, b: &str) -> bool {
+    a.trim_end_matches('/')
+        .eq_ignore_ascii_case(b.trim_end_matches('/'))
+}
+
+/// The fields of a GitHub REST pull-request object that [`State::reconcile`] and
+/// [`State::next_task_with_prs`] need. Extra fields are ignored, so the output of
+/// `gh api repos/{owner}/{repo}/pulls?state=all` parses as-is.
+#[derive(Debug, Clone, Deserialize)]
+pub struct PrInfo {
+    pub html_url: String,
+    /// `open` or `closed`.
+    pub state: String,
+    /// Set when the PR was merged.
+    #[serde(default)]
+    pub merged_at: Option<String>,
+    /// The PR's source branch.
+    #[serde(default)]
+    pub head: Option<PrHead>,
+}
+
+/// The `head` object of a GitHub pull request (only the branch name is used).
+#[derive(Debug, Clone, Deserialize)]
+pub struct PrHead {
+    #[serde(rename = "ref")]
+    pub branch: String,
+}
+
+impl PrInfo {
+    /// Whether this is an open PR working on `task`: its branch is `agent/<task-id>` or
+    /// `agent/<task-id>-<slug>` (task id compared case-insensitively), or its URL is `task.pr`.
+    pub fn is_open_for(&self, task: &Task) -> bool {
+        if self.state != "open" {
+            return false;
+        }
+        if task
+            .pr
+            .as_deref()
+            .is_some_and(|u| same_pr(u, &self.html_url))
+        {
+            return true;
+        }
+        let Some(rest) = self
+            .head
+            .as_ref()
+            .and_then(|h| h.branch.strip_prefix("agent/"))
+        else {
+            return false;
+        };
+        let id = task.id.as_str();
+        rest.len() >= id.len()
+            && rest.is_char_boundary(id.len())
+            && rest[..id.len()].eq_ignore_ascii_case(id)
+            && matches!(rest[id.len()..].chars().next(), None | Some('-'))
+    }
+}
+
+/// Parse PR objects from JSON: one array, or several arrays back to back (what
+/// `gh api --paginate` prints).
+pub fn parse_prs(json: &str) -> Result<Vec<PrInfo>> {
+    let mut prs = Vec::new();
+    for page in serde_json::Deserializer::from_str(json).into_iter::<Vec<PrInfo>>() {
+        prs.extend(page.context("parsing pull-request JSON (expected arrays of PR objects)")?);
+    }
+    Ok(prs)
+}
+
+/// One task status change made by [`State::reconcile`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reconciled {
+    pub task: String,
+    pub to: Status,
+    pub pr: String,
+}
+
 pub fn now() -> String {
     Local::now().to_rfc3339_opts(SecondsFormat::Secs, false)
+}
+
+/// Replace `path` with `contents` atomically: write a temporary file in the same directory,
+/// flush it to disk, then rename it over `path`. Readers see either the old or the new file,
+/// never a partial one. On error the temporary file is removed and `path` is left untouched.
+pub fn write_atomic(path: &Path, contents: &[u8]) -> Result<()> {
+    let dir = path
+        .parent()
+        .filter(|d| !d.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let name = path
+        .file_name()
+        .with_context(|| format!("no file name in {}", path.display()))?
+        .to_string_lossy();
+    let tmp = dir.join(format!(".{name}.tmp-{}", std::process::id()));
+    let result = (|| -> Result<()> {
+        let mut file =
+            fs::File::create(&tmp).with_context(|| format!("creating {}", tmp.display()))?;
+        // Keep the target's permissions: a plain rename would apply the default mode instead.
+        match fs::metadata(path) {
+            Ok(meta) => file
+                .set_permissions(meta.permissions())
+                .with_context(|| format!("setting permissions on {}", tmp.display()))?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => {
+                return Err(e).with_context(|| format!("reading metadata of {}", path.display()))
+            }
+        }
+        file.write_all(contents)
+            .with_context(|| format!("writing {}", tmp.display()))?;
+        file.sync_all()
+            .with_context(|| format!("syncing {}", tmp.display()))?;
+        fs::rename(&tmp, path)
+            .with_context(|| format!("renaming {} to {}", tmp.display(), path.display()))
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    result
 }
 
 impl State {
@@ -193,15 +347,17 @@ impl State {
         })
     }
 
+    /// Write `tasks.yaml`, then `workspace.yaml`. Tasks go first so a failed write can never leave
+    /// a lifecycle change (such as an until-done auto-stop) on disk without the task change that
+    /// caused it; the next `minbit next` simply re-derives the stop.
+    ///
+    /// Each file is written atomically (see [`write_atomic`]): a crash or full disk mid-write
+    /// leaves the previous version in place, never a truncated YAML file.
     pub fn save(&self) -> Result<()> {
-        fs::write(
-            self.dir.join("workspace.yaml"),
-            serde_yaml::to_string(&self.workspace)?,
-        )?;
-        fs::write(
-            self.dir.join("tasks.yaml"),
-            serde_yaml::to_string(&self.tasks)?,
-        )?;
+        let tasks_path = self.dir.join("tasks.yaml");
+        write_atomic(&tasks_path, serde_yaml::to_string(&self.tasks)?.as_bytes())?;
+        let ws_path = self.dir.join("workspace.yaml");
+        write_atomic(&ws_path, serde_yaml::to_string(&self.workspace)?.as_bytes())?;
         Ok(())
     }
 
@@ -246,7 +402,78 @@ impl State {
                 }
             }
         }
+        for cycle in self.dependency_cycles() {
+            problems.push(format!("dependency cycle: {}", cycle.join(" -> ")));
+        }
         problems
+    }
+
+    /// Dependency cycles of length ≥ 2 among known tasks (self-dependencies and unknown ids are
+    /// reported separately by [`State::validate`]). Returns an empty list if and only if the graph
+    /// is acyclic; otherwise one entry per back edge found by a depth-first search, as the path of
+    /// ids that closes on its first element, e.g. `["MB-001", "MB-002", "MB-001"]`.
+    pub fn dependency_cycles(&self) -> Vec<Vec<String>> {
+        #[derive(Clone, Copy, PartialEq)]
+        enum Mark {
+            New,
+            OnStack,
+            Finished,
+        }
+        let index: HashMap<&str, usize> = self
+            .tasks
+            .tasks
+            .iter()
+            .enumerate()
+            .map(|(i, t)| (t.id.as_str(), i))
+            .collect();
+        let edges: Vec<Vec<usize>> = self
+            .tasks
+            .tasks
+            .iter()
+            .map(|t| {
+                t.depends_on
+                    .iter()
+                    .filter(|d| *d != &t.id)
+                    .filter_map(|d| index.get(d.as_str()).copied())
+                    .collect()
+            })
+            .collect();
+        let mut mark = vec![Mark::New; edges.len()];
+        let mut cycles = Vec::new();
+        // Iterative DFS: each frame is (node, next edge to visit).
+        for root in 0..edges.len() {
+            if mark[root] != Mark::New {
+                continue;
+            }
+            let mut stack: Vec<(usize, usize)> = vec![(root, 0)];
+            mark[root] = Mark::OnStack;
+            while let Some(frame) = stack.last_mut() {
+                let (node, next) = *frame;
+                if let Some(&dep) = edges[node].get(next) {
+                    frame.1 += 1;
+                    match mark[dep] {
+                        Mark::New => {
+                            mark[dep] = Mark::OnStack;
+                            stack.push((dep, 0));
+                        }
+                        Mark::OnStack => {
+                            let start = stack.iter().position(|(n, _)| *n == dep).unwrap_or(0);
+                            let mut cycle: Vec<String> = stack[start..]
+                                .iter()
+                                .map(|(n, _)| self.tasks.tasks[*n].id.clone())
+                                .collect();
+                            cycle.push(self.tasks.tasks[dep].id.clone());
+                            cycles.push(cycle);
+                        }
+                        Mark::Finished => {}
+                    }
+                } else {
+                    mark[node] = Mark::Finished;
+                    stack.pop();
+                }
+            }
+        }
+        cycles
     }
 
     fn task_mut(&mut self, id: &str) -> Result<&mut Task> {
@@ -260,6 +487,12 @@ impl State {
     /// The next task an agent should pick up: queued, dependencies done, in the active milestone
     /// (if one is set), lowest priority number first, then lowest id.
     pub fn next_task(&self) -> Option<&Task> {
+        self.next_task_with_prs(&[])
+    }
+
+    /// Like [`State::next_task`], but skips queued tasks that already have an open agent PR in
+    /// `prs` (see [`PrInfo::is_open_for`]), so two runs never work on the same task.
+    pub fn next_task_with_prs(&self, prs: &[PrInfo]) -> Option<&Task> {
         let status: HashMap<&str, Status> = self
             .tasks
             .tasks
@@ -280,6 +513,7 @@ impl State {
                     )
                 })
             })
+            .filter(|t| !prs.iter().any(|p| p.is_open_for(t)))
             .min_by(|a, b| a.priority.cmp(&b.priority).then_with(|| a.id.cmp(&b.id)))
     }
 
@@ -308,6 +542,39 @@ impl State {
         Ok(())
     }
 
+    /// Bring `in_review` tasks in line with their pull requests: merged → `done`; closed without
+    /// merging → back to `queued` (claim and PR link cleared). Open PRs, tasks without a PR link and
+    /// PRs missing from `prs` are left alone. Returns one change per task touched, in task order.
+    /// The caller is responsible for saving.
+    pub fn reconcile(&mut self, prs: &[PrInfo]) -> Vec<Reconciled> {
+        let mut changes = Vec::new();
+        for t in &mut self.tasks.tasks {
+            if t.status != Status::InReview {
+                continue;
+            }
+            let Some(url) = t.pr.clone() else { continue };
+            let Some(pr) = prs.iter().find(|p| same_pr(&p.html_url, &url)) else {
+                continue;
+            };
+            let to = if pr.merged_at.is_some() {
+                Status::Done
+            } else if pr.state == "closed" {
+                t.claimed_by = None;
+                t.pr = None;
+                Status::Queued
+            } else {
+                continue;
+            };
+            t.status = to;
+            changes.push(Reconciled {
+                task: t.id.clone(),
+                to,
+                pr: url,
+            });
+        }
+        changes
+    }
+
     pub fn set_mode(&mut self, mode: Mode, reason: Option<String>) {
         let lc = &mut self.workspace.lifecycle;
         lc.mode = mode;
@@ -317,17 +584,325 @@ impl State {
         lc.updated_at = now();
     }
 
-    pub fn ledger_path(&self) -> PathBuf {
-        let month = Local::now().format("%Y-%m").to_string();
-        self.dir.join("ledger").join(format!("{month}.jsonl"))
+    /// Whether the `until-done` goal is reached: the mode is `until-done` and every task in the
+    /// active milestone (or every task, when no milestone is set) is `done` or `cancelled`.
+    /// An empty scope never counts as complete, so a mistyped milestone cannot stop the workspace.
+    pub fn until_done_complete(&self) -> bool {
+        if self.workspace.lifecycle.mode != Mode::UntilDone {
+            return false;
+        }
+        let milestone = self.workspace.lifecycle.milestone.as_deref();
+        let mut scope = self
+            .tasks
+            .tasks
+            .iter()
+            .filter(|t| milestone.is_none() || t.milestone.as_deref() == milestone)
+            .peekable();
+        scope.peek().is_some()
+            && scope.all(|t| matches!(t.status, Status::Done | Status::Cancelled))
     }
 
+    /// Stop the workspace if [`State::until_done_complete`] holds. Returns `true` when it stopped.
+    /// The caller is responsible for saving.
+    pub fn stop_if_until_done_complete(&mut self) -> bool {
+        if !self.until_done_complete() {
+            return false;
+        }
+        let what = match &self.workspace.lifecycle.milestone {
+            Some(m) => format!("milestone {m}"),
+            None => "all tasks".to_string(),
+        };
+        self.set_mode(
+            Mode::Stopped,
+            Some(format!("until-done: {what} complete (auto-stop)")),
+        );
+        true
+    }
+
+    /// Base path (without the `-N` collision suffix and `.json` extension) of the per-run file
+    /// for `entry`: `ledger/YYYY-MM/YYYYMMDDTHHMMSSZ-<task>`, all in UTC from the entry's `ts`.
+    /// One file per run means parallel PRs add different files and never conflict.
+    pub fn ledger_base_path(&self, entry: &LedgerEntry) -> Result<PathBuf> {
+        let ts = DateTime::parse_from_rfc3339(&entry.ts)
+            .with_context(|| format!("ledger ts {:?} is not RFC 3339", entry.ts))?
+            .with_timezone(&Utc);
+        let task: String = entry
+            .task
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        Ok(self
+            .dir
+            .join("ledger")
+            .join(ts.format("%Y-%m").to_string())
+            .join(format!("{}-{task}", ts.format("%Y%m%dT%H%M%SZ"))))
+    }
+
+    /// Write `entry` to its own new file (see [`State::ledger_base_path`]); never overwrites.
+    /// If a file with the same name exists, a `-2`, `-3`, ... suffix is added.
     pub fn append_ledger(&self, entry: &LedgerEntry) -> Result<PathBuf> {
-        let path = self.ledger_path();
-        fs::create_dir_all(path.parent().unwrap())?;
-        let mut f = OpenOptions::new().create(true).append(true).open(&path)?;
-        writeln!(f, "{}", serde_json::to_string(entry)?)?;
-        Ok(path)
+        let base = self.ledger_base_path(entry)?;
+        let parent = base.parent().context("ledger path has no parent")?;
+        fs::create_dir_all(parent).with_context(|| format!("creating {}", parent.display()))?;
+        let json = serde_json::to_string(entry)?;
+        for n in 1..=100 {
+            let mut name = base.as_os_str().to_owned();
+            if n > 1 {
+                name.push(format!("-{n}"));
+            }
+            name.push(".json");
+            let path = PathBuf::from(name);
+            match OpenOptions::new().write(true).create_new(true).open(&path) {
+                Ok(mut f) => {
+                    writeln!(f, "{json}").with_context(|| format!("writing {}", path.display()))?;
+                    return Ok(path);
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(e).with_context(|| format!("creating {}", path.display())),
+            }
+        }
+        bail!("too many ledger files named {}*", base.display())
+    }
+
+    /// Read every ledger entry: first the legacy monthly files `ledger/*.jsonl` (frozen since
+    /// MB-015; oldest first, in line order), then the per-run files `ledger/YYYY-MM/*.json`
+    /// (months and file names sorted, which is chronological).
+    pub fn read_ledger(&self) -> Result<Vec<LedgerEntry>> {
+        let dir = self.dir.join("ledger");
+        let read = match fs::read_dir(&dir) {
+            Ok(r) => r,
+            // No ledger yet is a normal empty state; any other error (permissions, not a
+            // directory, ...) must surface instead of rendering an empty digest.
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(e).with_context(|| format!("reading {}", dir.display())),
+        };
+        let list = |d: &Path, r: fs::ReadDir| -> Result<Vec<PathBuf>> {
+            let mut v = r
+                .map(|e| e.map(|e| e.path()))
+                .collect::<std::io::Result<Vec<_>>>()
+                .with_context(|| format!("listing {}", d.display()))?;
+            v.sort();
+            Ok(v)
+        };
+        let top = list(&dir, read)?;
+        let mut files: Vec<PathBuf> = top
+            .iter()
+            .filter(|p| p.is_file() && p.extension().is_some_and(|x| x == "jsonl"))
+            .cloned()
+            .collect();
+        for month in top.iter().filter(|p| p.is_dir()) {
+            let r = fs::read_dir(month).with_context(|| format!("reading {}", month.display()))?;
+            let mut runs: Vec<PathBuf> = list(month, r)?
+                .into_iter()
+                .filter(|p| p.is_file() && p.extension().is_some_and(|x| x == "json"))
+                .collect();
+            // Sort by stem so `<base>.json` comes before its collision files `<base>-2.json`.
+            runs.sort_by(|a, b| a.file_stem().cmp(&b.file_stem()));
+            files.extend(runs);
+        }
+        let mut entries = Vec::new();
+        for f in files {
+            let content =
+                fs::read_to_string(&f).with_context(|| format!("reading {}", f.display()))?;
+            if f.extension().is_some_and(|x| x == "json") {
+                // Per-run file: one complete JSON document (compact or pretty-printed).
+                let e: LedgerEntry = serde_json::from_str(&content)
+                    .with_context(|| format!("{}: invalid ledger entry", f.display()))?;
+                entries.push(e);
+                continue;
+            }
+            for (i, line) in content.lines().enumerate() {
+                if line.trim().is_empty() {
+                    continue;
+                }
+                let e: LedgerEntry = serde_json::from_str(line)
+                    .with_context(|| format!("{}:{}: invalid ledger entry", f.display(), i + 1))?;
+                entries.push(e);
+            }
+        }
+        Ok(entries)
+    }
+
+    /// Render the daily digest as Markdown: done since `since`, in progress, blocked, waiting for
+    /// the human, and usage notes. Ledger entries whose `ts` does not parse are ignored.
+    pub fn digest(&self, ledger: &[LedgerEntry], since: DateTime<FixedOffset>) -> String {
+        let recent: Vec<&LedgerEntry> = ledger
+            .iter()
+            .filter(|e| {
+                DateTime::<FixedOffset>::parse_from_rfc3339(&e.ts).is_ok_and(|t| t >= since)
+            })
+            .collect();
+        let link = |pr: &Option<String>| -> String {
+            match pr {
+                Some(url) => format!(" · [PR #{}]({url})", pr_number(url)),
+                None => String::new(),
+            }
+        };
+        let task_line = |t: &Task| format!("- **{}** {}{}", t.id, t.title, link(&t.pr));
+        // Escalation labels as a suffix, e.g. " — `needs-human:schema`", or "" if none.
+        let escalations = |t: &Task| -> String {
+            let esc: Vec<&str> = t
+                .labels
+                .iter()
+                .filter(|l| l.starts_with("needs-human:"))
+                .map(String::as_str)
+                .collect();
+            if esc.is_empty() {
+                String::new()
+            } else {
+                format!(" — `{}`", esc.join("`, `"))
+            }
+        };
+        let entry_line = |e: &LedgerEntry| format!("- **{}** {}{}", e.task, e.summary, link(&e.pr));
+        let with_status = |s: Status| -> Vec<&Task> {
+            self.tasks.tasks.iter().filter(|t| t.status == s).collect()
+        };
+        let mut out = String::new();
+        let mut section = |title: &str, lines: Vec<String>| {
+            out.push_str(&format!("### {title}\n"));
+            if lines.is_empty() {
+                out.push_str("- _none_\n");
+            } else {
+                for l in lines {
+                    out.push_str(&l);
+                    out.push('\n');
+                }
+            }
+            out.push('\n');
+        };
+
+        let done: Vec<String> = recent
+            .iter()
+            .filter(|e| matches!(e.outcome, Outcome::Done | Outcome::PrOpened))
+            .map(|e| entry_line(e))
+            .collect();
+        section("✅ Done since last digest", done);
+
+        section(
+            "🔨 In progress",
+            with_status(Status::InProgress)
+                .into_iter()
+                .map(task_line)
+                .collect(),
+        );
+
+        let mut blocked: Vec<String> = with_status(Status::Blocked)
+            .into_iter()
+            .map(|t| format!("{}{}", task_line(t), escalations(t)))
+            .collect();
+        blocked.extend(
+            recent
+                .iter()
+                .filter(|e| matches!(e.outcome, Outcome::Blocked | Outcome::Failed))
+                .map(|e| entry_line(e)),
+        );
+        section("⛔ Blocked", blocked);
+
+        let waiting: Vec<String> = with_status(Status::InReview)
+            .into_iter()
+            .map(|t| match escalations(t) {
+                e if e.is_empty() => format!("{} — review/merge", task_line(t)),
+                e => format!("{}{e}", task_line(t)),
+            })
+            .collect();
+        section("🙋 Waiting for you", waiting);
+
+        let count = |o: Outcome| recent.iter().filter(|e| e.outcome == o).count();
+        let b = &self.workspace.budget;
+        let mut usage = vec![format!(
+            "- {} ledger {} since {} · plan `{}`, max {} runs/day",
+            recent.len(),
+            if recent.len() == 1 {
+                "entry"
+            } else {
+                "entries"
+            },
+            since.format("%Y-%m-%d %H:%M %:z"),
+            b.plan,
+            b.max_runs_per_day
+        )];
+        let limited = count(Outcome::RateLimited);
+        let skipped = count(Outcome::Skipped);
+        if limited > 0 || skipped > 0 {
+            usage.push(format!("- rate_limited: {limited} · skipped: {skipped}"));
+        }
+        section("📊 Usage", usage);
+        out.trim_end().to_string() + "\n"
+    }
+
+    /// Render a usage summary (Markdown) of the ledger entries at or after `since`: runs per
+    /// outcome, per model and per usage estimate, plus rate-limit hits next to the budget's
+    /// upgrade trigger. Ledger entries whose `ts` does not parse are ignored.
+    pub fn usage_summary(&self, ledger: &[LedgerEntry], since: DateTime<FixedOffset>) -> String {
+        let recent: Vec<&LedgerEntry> = ledger
+            .iter()
+            .filter(|e| {
+                DateTime::<FixedOffset>::parse_from_rfc3339(&e.ts).is_ok_and(|t| t >= since)
+            })
+            .collect();
+        // BTreeMap keeps the output order stable for diffs and tests.
+        fn tally<K: Ord>(keys: impl Iterator<Item = K>) -> BTreeMap<K, usize> {
+            let mut m = BTreeMap::new();
+            for k in keys {
+                *m.entry(k).or_insert(0) += 1;
+            }
+            m
+        }
+        let fmt = |m: BTreeMap<String, usize>| -> String {
+            if m.is_empty() {
+                "_none_".to_string()
+            } else {
+                m.iter()
+                    .map(|(k, n)| format!("{k} {n}"))
+                    .collect::<Vec<_>>()
+                    .join(" · ")
+            }
+        };
+        let to_name = |v: serde_json::Value| v.as_str().unwrap_or("?").to_string();
+        let outcomes = tally(
+            recent
+                .iter()
+                .map(|e| to_name(serde_json::to_value(e.outcome).unwrap_or_default())),
+        );
+        let models = tally(
+            recent
+                .iter()
+                .map(|e| e.model.clone().unwrap_or_else(|| "unrecorded".to_string())),
+        );
+        let estimates = tally(recent.iter().map(|e| match e.usage_estimate {
+            Some(u) => to_name(serde_json::to_value(u).unwrap_or_default()),
+            None => "unrecorded".to_string(),
+        }));
+        let limited = recent
+            .iter()
+            .filter(|e| e.outcome == Outcome::RateLimited)
+            .count();
+        let b = &self.workspace.budget;
+        let mut out = format!(
+            "### 📊 Usage since {}\n",
+            since.format("%Y-%m-%d %H:%M %:z")
+        );
+        out.push_str(&format!(
+            "- runs: {} · plan `{}`, max {} runs/day\n",
+            recent.len(),
+            b.plan,
+            b.max_runs_per_day
+        ));
+        out.push_str(&format!("- outcomes: {}\n", fmt(outcomes)));
+        out.push_str(&format!("- models: {}\n", fmt(models)));
+        out.push_str(&format!("- usage estimate: {}\n", fmt(estimates)));
+        out.push_str(&format!("- rate_limited: {limited}"));
+        if let Some(t) = &b.upgrade_trigger {
+            out.push_str(&format!(" · upgrade trigger: _{t}_"));
+        }
+        out.push('\n');
+        out
     }
 
     /// Counts per status, for `minbit status`.
@@ -385,6 +960,24 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
     }
 
     #[test]
+    fn ledger_entry_validate_enforces_schema_lengths() {
+        let entry = |summary: &str, model: Option<String>| LedgerEntry {
+            ts: "2026-11-20T14:00:00+00:00".into(),
+            task: "MB-007".into(),
+            session: None,
+            outcome: Outcome::Done,
+            summary: summary.into(),
+            pr: None,
+            model,
+            usage_estimate: None,
+        };
+        assert!(entry("ok", None).validate().is_ok());
+        assert!(entry("ok", Some("m".repeat(80))).validate().is_ok());
+        assert!(entry("ok", Some("m".repeat(81))).validate().is_err());
+        assert!(entry(&"s".repeat(281), None).validate().is_err());
+    }
+
+    #[test]
     fn next_respects_dependencies_and_milestone() {
         let (_tmp, mut s) = fixture();
         assert_eq!(s.next_task().unwrap().id, "MB-001");
@@ -398,6 +991,93 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
     }
 
     #[test]
+    fn next_skips_tasks_with_an_open_agent_pr() {
+        let (_tmp, mut s) = fixture();
+        let pr = |n: u32, state: &str, branch: &str| {
+            format!(
+                r#"{{"html_url":"https://github.com/o/r/pull/{n}","state":"{state}","head":{{"ref":"{branch}","sha":"x"}}}}"#
+            )
+        };
+        // Closed PRs, prefix look-alikes and non-agent branches do not count.
+        let json = format!(
+            "[{},{},{},{}]",
+            pr(1, "closed", "agent/MB-001-old-try"),
+            pr(2, "open", "agent/MB-0011-other"),
+            pr(3, "open", "feature/MB-001-human"),
+            pr(4, "open", "agent/MB-001x"),
+        );
+        let prs = parse_prs(&json).unwrap();
+        assert_eq!(s.next_task_with_prs(&prs).unwrap().id, "MB-001");
+
+        // An open agent PR on the task's branch (any case) hides it.
+        for branch in ["agent/MB-001-skip-me", "agent/mb-001", "agent/MB-001"] {
+            let prs = parse_prs(&format!("[{}]", pr(5, "open", branch))).unwrap();
+            assert!(s.next_task_with_prs(&prs).is_none(), "{branch}");
+        }
+
+        // So does an open PR linked from the task, whatever its branch; PRs without head parse.
+        s.tasks.tasks[0].pr = Some("https://github.com/o/r/pull/6".into());
+        let prs =
+            parse_prs(r#"[{"html_url":"https://github.com/o/r/pull/6/","state":"open"}]"#).unwrap();
+        assert!(s.next_task_with_prs(&prs).is_none());
+        assert_eq!(
+            s.next_task().unwrap().id,
+            "MB-001",
+            "no PRs given: unchanged"
+        );
+    }
+
+    #[test]
+    fn reconcile_follows_pr_state() {
+        let (_tmp, mut s) = fixture();
+        let url = |n: u32| format!("https://github.com/o/r/pull/{n}");
+        s.claim("MB-001", "sess-1").unwrap();
+        s.set_status("MB-001", Status::InReview, Some(url(1)))
+            .unwrap();
+        s.set_status("MB-002", Status::InReview, Some(url(2)))
+            .unwrap();
+        s.tasks.tasks[1].claimed_by = Some("sess-2".into());
+        s.set_status("MB-003", Status::InReview, Some(url(3)))
+            .unwrap();
+        // `gh api --paginate` output: two arrays back to back, with extra fields.
+        let json = format!(
+            r#"[{{"number":1,"html_url":"{}/","state":"closed","merged_at":"2026-11-19T10:00:00Z"}},
+                {{"html_url":"{}","state":"closed","merged_at":null}}]
+               [{{"html_url":"{}","state":"open"}}]"#,
+            url(1),
+            url(2),
+            url(3)
+        );
+        let prs = parse_prs(&json).unwrap();
+        assert_eq!(prs.len(), 3);
+
+        let changes = s.reconcile(&prs);
+        assert_eq!(
+            changes,
+            vec![
+                Reconciled {
+                    task: "MB-001".into(),
+                    to: Status::Done,
+                    pr: url(1)
+                },
+                Reconciled {
+                    task: "MB-002".into(),
+                    to: Status::Queued,
+                    pr: url(2)
+                },
+            ]
+        );
+        let t = |id: &str| s.tasks.tasks.iter().find(|t| t.id == id).unwrap().clone();
+        assert_eq!(t("MB-001").pr, Some(url(1)), "merged keeps its PR link");
+        assert_eq!(t("MB-002").status, Status::Queued);
+        assert_eq!(t("MB-002").pr, None);
+        assert_eq!(t("MB-002").claimed_by, None);
+        assert_eq!(t("MB-003").status, Status::InReview, "open PR untouched");
+        assert!(s.reconcile(&prs).is_empty(), "idempotent");
+        assert!(parse_prs("{\"not\":\"an array\"}").is_err());
+    }
+
+    #[test]
     fn paused_workspace_refuses_claims() {
         let (_tmp, mut s) = fixture();
         s.set_mode(Mode::Paused, Some("trip".into()));
@@ -405,6 +1085,58 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
         s.set_mode(Mode::UntilDone, None);
         s.claim("MB-001", "session-1").unwrap();
         assert!(s.claim("MB-001", "session-2").is_err(), "already claimed");
+    }
+
+    #[test]
+    fn until_done_stops_when_milestone_tasks_are_finished() {
+        let (_tmp, mut s) = fixture();
+        assert!(!s.stop_if_until_done_complete());
+        s.set_status("MB-001", Status::Done, None).unwrap();
+        assert!(!s.until_done_complete(), "MB-002 still queued");
+        s.set_status("MB-002", Status::Cancelled, None).unwrap();
+        // MB-003 is queued but outside milestone m1, so it does not count.
+        assert!(s.stop_if_until_done_complete());
+        assert_eq!(s.workspace.lifecycle.mode, Mode::Stopped);
+        assert_eq!(
+            s.workspace.lifecycle.reason.as_deref(),
+            Some("until-done: milestone m1 complete (auto-stop)")
+        );
+        assert!(s.claim("MB-003", "session-1").is_err());
+        assert!(!s.stop_if_until_done_complete(), "already stopped");
+    }
+
+    #[test]
+    fn until_done_without_milestone_needs_every_task() {
+        let (_tmp, mut s) = fixture();
+        s.workspace.lifecycle.milestone = None;
+        s.set_status("MB-001", Status::Done, None).unwrap();
+        s.set_status("MB-002", Status::Done, None).unwrap();
+        assert!(!s.until_done_complete(), "MB-003 still queued");
+        s.set_status("MB-003", Status::Done, None).unwrap();
+        assert!(s.stop_if_until_done_complete());
+        assert_eq!(
+            s.workspace.lifecycle.reason.as_deref(),
+            Some("until-done: all tasks complete (auto-stop)")
+        );
+    }
+
+    #[test]
+    fn until_done_never_stops_on_empty_scope_or_other_modes() {
+        let (_tmp, mut s) = fixture();
+        s.workspace.lifecycle.milestone = Some("typo".into());
+        assert!(!s.until_done_complete(), "no task in milestone typo");
+        s.workspace.lifecycle.milestone = Some("m1".into());
+        for id in ["MB-001", "MB-002"] {
+            s.set_status(id, Status::Done, None).unwrap();
+        }
+        s.set_mode(Mode::AlwaysOn, None);
+        assert!(
+            !s.stop_if_until_done_complete(),
+            "always-on never auto-stops"
+        );
+        s.set_mode(Mode::Paused, None);
+        assert!(!s.stop_if_until_done_complete(), "paused stays paused");
+        assert_eq!(s.workspace.lifecycle.mode, Mode::Paused);
     }
 
     #[test]
@@ -421,6 +1153,49 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
     }
 
     #[test]
+    fn write_atomic_replaces_file_and_leaves_no_temp() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("tasks.yaml");
+        fs::write(&path, "old").unwrap();
+        write_atomic(&path, b"new").unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "new");
+        let names: Vec<_> = fs::read_dir(tmp.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(names, vec![std::ffi::OsString::from("tasks.yaml")]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn write_atomic_keeps_target_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("tasks.yaml");
+        fs::write(&path, "old").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+        write_atomic(&path, b"new").unwrap();
+        let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+    }
+
+    #[test]
+    fn write_atomic_failure_keeps_old_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        // Target is a non-empty directory: the rename fails after the temp file was written.
+        let path = tmp.path().join("tasks.yaml");
+        fs::create_dir(&path).unwrap();
+        fs::write(path.join("keep"), "old").unwrap();
+        assert!(write_atomic(&path, b"new").is_err());
+        assert_eq!(fs::read_to_string(path.join("keep")).unwrap(), "old");
+        let names: Vec<_> = fs::read_dir(tmp.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(names.len(), 1, "temp file cleaned up: {names:?}");
+    }
+
+    #[test]
     fn validate_catches_bad_references() {
         let (_tmp, mut s) = fixture();
         assert!(s.validate().is_empty());
@@ -431,22 +1206,162 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
     }
 
     #[test]
-    fn ledger_appends_json_lines() {
+    fn validate_detects_dependency_cycles() {
+        let (_tmp, mut s) = fixture();
+        assert!(s.dependency_cycles().is_empty());
+        // MB-002 -> MB-001 already exists; close the loop.
+        s.tasks.tasks[0].depends_on.push("MB-002".into());
+        let cycles = s.dependency_cycles();
+        assert_eq!(cycles.len(), 1, "{cycles:?}");
+        let cycle = &cycles[0];
+        assert_eq!(cycle.first(), cycle.last());
+        assert_eq!(cycle.len(), 3, "{cycle:?}");
+        let problems = s.validate();
+        assert!(
+            problems.iter().any(|p| p.starts_with("dependency cycle: ")),
+            "{problems:?}"
+        );
+        // A cycled task is never selectable.
+        assert!(s.next_task().is_none());
+    }
+
+    #[test]
+    fn longer_cycle_is_found_and_self_loop_is_not_double_reported() {
+        let (_tmp, mut s) = fixture();
+        s.tasks.tasks[2].depends_on.push("MB-002".into()); // 3 -> 2 -> 1
+        s.tasks.tasks[0].depends_on.push("MB-003".into()); // 1 -> 3
+        let cycles = s.dependency_cycles();
+        assert_eq!(cycles.len(), 1, "{cycles:?}");
+        assert_eq!(cycles[0].len(), 4, "{cycles:?}");
+
+        let (_tmp2, mut s2) = fixture();
+        s2.tasks.tasks[0].depends_on.push("MB-001".into());
+        assert!(s2.dependency_cycles().is_empty());
+        assert_eq!(s2.validate(), vec!["MB-001 depends on itself".to_string()]);
+    }
+
+    #[test]
+    fn diamond_is_not_a_cycle() {
+        let (_tmp, mut s) = fixture();
+        s.tasks.tasks[2].depends_on = vec!["MB-001".into(), "MB-002".into()];
+        assert!(s.dependency_cycles().is_empty());
+        assert!(s.validate().is_empty());
+    }
+
+    #[test]
+    fn ledger_writes_one_file_per_run() {
         let (_tmp, s) = fixture();
         let entry = LedgerEntry {
-            ts: now(),
+            ts: "2026-12-05T09:30:05+01:00".into(),
             task: "MB-001".into(),
             session: None,
             outcome: Outcome::PrOpened,
             summary: "opened PR".into(),
             pr: Some("https://example.invalid/pr/1".into()),
+            model: Some("claude-opus-5-5".into()),
+            usage_estimate: Some(UsageEstimate::Medium),
         };
         let path = s.append_ledger(&entry).unwrap();
-        s.append_ledger(&entry).unwrap();
+        let ledger = s.dir.join("ledger");
+        assert_eq!(
+            path,
+            ledger.join("2026-12").join("20261205T083005Z-MB-001.json")
+        );
+        // Same second, same task: a new file, never an overwrite or an append.
+        let second = s.append_ledger(&entry).unwrap();
+        assert_eq!(
+            second,
+            ledger
+                .join("2026-12")
+                .join("20261205T083005Z-MB-001-2.json")
+        );
         let content = fs::read_to_string(path).unwrap();
-        assert_eq!(content.lines().count(), 2);
+        assert_eq!(content.lines().count(), 1);
         let parsed: LedgerEntry = serde_json::from_str(content.lines().next().unwrap()).unwrap();
         assert_eq!(parsed.outcome, Outcome::PrOpened);
+        assert_eq!(parsed.model.as_deref(), Some("claude-opus-5-5"));
+        assert_eq!(parsed.usage_estimate, Some(UsageEstimate::Medium));
+        assert!(
+            content.contains(r#""usage_estimate":"medium""#),
+            "{content}"
+        );
+    }
+
+    #[test]
+    fn old_ledger_lines_without_usage_fields_still_parse() {
+        let e: LedgerEntry = serde_json::from_str(
+            r#"{"ts":"2026-11-01T00:00:00+00:00","task":"A","outcome":"done","summary":"x"}"#,
+        )
+        .unwrap();
+        assert!(e.model.is_none() && e.usage_estimate.is_none());
+        let out = serde_json::to_string(&e).unwrap();
+        assert!(
+            !out.contains("model") && !out.contains("usage_estimate"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn usage_summary_counts_by_outcome_model_and_estimate() {
+        let (_tmp, s) = fixture();
+        let mk = |ts: &str, outcome, model: Option<&str>, u| LedgerEntry {
+            ts: ts.into(),
+            task: "T".into(),
+            session: None,
+            outcome,
+            summary: "x".into(),
+            pr: None,
+            model: model.map(Into::into),
+            usage_estimate: u,
+        };
+        let ledger = vec![
+            mk(
+                "2026-11-01T00:00:00+00:00",
+                Outcome::Done,
+                Some("old"),
+                None,
+            ),
+            mk(
+                "2026-11-18T09:00:00+00:00",
+                Outcome::PrOpened,
+                Some("claude-opus-5-5"),
+                Some(UsageEstimate::High),
+            ),
+            mk(
+                "2026-11-19T09:00:00+00:00",
+                Outcome::RateLimited,
+                Some("claude-opus-5-5"),
+                Some(UsageEstimate::Low),
+            ),
+            mk("2026-11-19T11:00:00+00:00", Outcome::Skipped, None, None),
+            mk("garbage", Outcome::Done, Some("bad"), None),
+        ];
+        let since = DateTime::parse_from_rfc3339("2026-11-13T12:00:00+00:00").unwrap();
+        let md = s.usage_summary(&ledger, since);
+        assert!(md.contains("- runs: 3 ·"), "{md}");
+        assert!(
+            md.contains("- outcomes: pr_opened 1 · rate_limited 1 · skipped 1"),
+            "{md}"
+        );
+        assert!(
+            md.contains("- models: claude-opus-5-5 2 · unrecorded 1"),
+            "{md}"
+        );
+        assert!(
+            md.contains("- usage estimate: high 1 · low 1 · unrecorded 1"),
+            "{md}"
+        );
+        assert!(md.contains("- rate_limited: 1"), "{md}");
+        assert!(!md.contains("old") && !md.contains("bad"), "{md}");
+    }
+
+    #[test]
+    fn usage_summary_empty_window() {
+        let (_tmp, s) = fixture();
+        let since = DateTime::parse_from_rfc3339("2026-11-13T12:00:00+00:00").unwrap();
+        let md = s.usage_summary(&[], since);
+        assert!(md.contains("- runs: 0 ·"), "{md}");
+        assert!(md.contains("- models: _none_"), "{md}");
     }
 
     #[test]
@@ -455,5 +1370,147 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../state");
         let s = State::load(&dir).expect("state/ must parse");
         assert_eq!(s.validate(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn digest_sections_and_since_filter() {
+        let (_tmp, mut s) = fixture();
+        s.set_status(
+            "MB-001",
+            Status::InReview,
+            Some("https://github.com/o/r/pull/7".into()),
+        )
+        .unwrap();
+        s.tasks.tasks[0].labels.push("needs-human:schema".into());
+        s.set_status("MB-002", Status::Blocked, None).unwrap();
+        s.tasks.tasks[1].labels.push("needs-human:schema".into());
+        let mk = |ts: &str, task: &str, outcome| LedgerEntry {
+            ts: ts.into(),
+            task: task.into(),
+            session: None,
+            outcome,
+            summary: format!("{task} summary"),
+            pr: None,
+            model: None,
+            usage_estimate: None,
+        };
+        let ledger = vec![
+            mk("2026-11-15T10:00:00+00:00", "OLD", Outcome::Done),
+            mk("2026-11-17T10:00:00+00:00", "MB-001", Outcome::PrOpened),
+            mk("2026-11-17T11:00:00+00:00", "MB-009", Outcome::RateLimited),
+            mk("not a date", "BAD", Outcome::Done),
+        ];
+        let since = DateTime::parse_from_rfc3339("2026-11-16T12:00:00+00:00").unwrap();
+        let md = s.digest(&ledger, since);
+        assert!(md.contains("- **MB-001** MB-001 summary"), "{md}");
+        assert!(!md.contains("OLD") && !md.contains("BAD"), "{md}");
+        assert!(
+            md.contains("[PR #7](https://github.com/o/r/pull/7) — `needs-human:schema`"),
+            "{md}"
+        );
+        assert!(
+            md.contains("- **MB-002** urgent but blocked — `needs-human:schema`"),
+            "{md}"
+        );
+        assert!(md.contains("### 🔨 In progress\n- _none_"), "{md}");
+        assert!(md.contains("2 ledger entries since"), "{md}");
+        assert!(md.contains("rate_limited: 1"), "{md}");
+    }
+
+    #[test]
+    fn read_ledger_reads_all_months_in_order() {
+        let (_tmp, s) = fixture();
+        let dir = s.dir.join("ledger");
+        fs::create_dir_all(&dir).unwrap();
+        let line = |task: &str| {
+            format!(
+                r#"{{"ts":"2026-11-01T00:00:00+00:00","task":"{task}","outcome":"done","summary":"x"}}"#
+            )
+        };
+        fs::write(dir.join("2026-11.jsonl"), line("B") + "\n\n").unwrap();
+        fs::write(dir.join("2026-10.jsonl"), line("A") + "\n").unwrap();
+        let tasks: Vec<String> = s
+            .read_ledger()
+            .unwrap()
+            .into_iter()
+            .map(|e| e.task)
+            .collect();
+        assert_eq!(tasks, ["A", "B"]);
+    }
+
+    #[test]
+    fn ledger_file_name_uses_utc_month_and_safe_task() {
+        let (_tmp, s) = fixture();
+        let mut entry = LedgerEntry {
+            ts: "2026-12-01T00:30:00+01:00".into(),
+            task: "../evil task".into(),
+            session: None,
+            outcome: Outcome::Done,
+            summary: "x".into(),
+            pr: None,
+            model: None,
+            usage_estimate: None,
+        };
+        let p = s.ledger_base_path(&entry).unwrap();
+        assert_eq!(
+            p,
+            s.dir
+                .join("ledger")
+                .join("2026-11")
+                .join("20261130T233000Z-___evil_task")
+        );
+        entry.ts = "yesterday".into();
+        assert!(s.append_ledger(&entry).is_err());
+    }
+
+    #[test]
+    fn read_ledger_reads_legacy_then_per_run_files() {
+        let (_tmp, s) = fixture();
+        let dir = s.dir.join("ledger");
+        let line = |task: &str| {
+            format!(
+                r#"{{"ts":"2026-11-01T00:00:00+00:00","task":"{task}","outcome":"done","summary":"x"}}"#
+            )
+        };
+        fs::create_dir_all(dir.join("2026-12")).unwrap();
+        fs::create_dir_all(dir.join("2027-01")).unwrap();
+        fs::write(dir.join("2026-12.jsonl"), line("A") + "\n").unwrap();
+        fs::write(dir.join("2027-01/20270101T000000Z-E.json"), line("E")).unwrap();
+        fs::write(dir.join("2026-12/20261206T000000Z-C.json"), line("C")).unwrap();
+        fs::write(dir.join("2026-12/20261205T000000Z-B.json"), line("B")).unwrap();
+        // Pretty-printed per-run files are valid JSON too and must parse.
+        let pretty = serde_json::to_string_pretty(
+            &serde_json::from_str::<serde_json::Value>(&line("D")).unwrap(),
+        )
+        .unwrap();
+        fs::write(dir.join("2026-12/20261206T000000Z-C-2.json"), pretty).unwrap();
+        fs::write(dir.join("2026-12/README.md"), "ignored").unwrap();
+        let tasks: Vec<String> = s
+            .read_ledger()
+            .unwrap()
+            .into_iter()
+            .map(|e| e.task)
+            .collect();
+        assert_eq!(tasks, ["A", "B", "C", "D", "E"]);
+    }
+
+    #[test]
+    fn read_ledger_missing_dir_is_empty() {
+        let (_tmp, s) = fixture();
+        assert!(s.read_ledger().unwrap().is_empty());
+    }
+
+    #[test]
+    fn read_ledger_errors_when_ledger_is_not_a_dir() {
+        let (_tmp, s) = fixture();
+        fs::write(s.dir.join("ledger"), "oops").unwrap();
+        assert!(s.read_ledger().is_err());
+    }
+
+    #[test]
+    fn pr_number_extracts_trailing_number() {
+        assert_eq!(pr_number("https://github.com/o/r/pull/21"), "21");
+        assert_eq!(pr_number("https://github.com/o/r/pull/21/"), "21");
+        assert_eq!(pr_number("weird"), "weird");
     }
 }

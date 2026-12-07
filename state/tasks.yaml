@@ -1,97 +1,213 @@
 tasks:
-  - id: MB-001
-    title: Make CI green on main (rust, portal, state jobs) and document required checks
-    role: builder
-    status: queued
-    priority: 1
-    milestone: mvp-genesis
-    depends_on: []
-    labels: []
-  - id: MB-002
-    title: "minbit validate: detect dependency cycles and run JSON Schema validation of state/ in CI"
-    role: builder
-    status: queued
-    priority: 1
-    milestone: mvp-genesis
-    depends_on: [MB-001]
-    labels: []
-  - id: MB-003
-    title: "minbit digest: render the daily digest (markdown) from tasks + ledger"
-    role: builder
-    status: queued
-    priority: 2
-    milestone: mvp-genesis
-    depends_on: [MB-001]
-    labels: []
-  - id: MB-004
-    title: Harden auto-merge workflow (never merge needs-human:*, require reviewer approval)
-    role: builder
-    status: queued
-    priority: 1
-    milestone: mvp-genesis
-    depends_on: [MB-001]
-    labels: [needs-human:security]
-  - id: MB-005
-    title: "Reviewer role v1: checklist, review 3 agent PRs, propose prompt improvements"
-    role: reviewer
-    status: queued
-    priority: 2
-    milestone: mvp-genesis
-    depends_on: [MB-001]
-    labels: []
-  - id: MB-006
-    title: "Experiment: can a Claude Code cloud session run codex exec with a ChatGPT Go login? (report only)"
-    role: researcher
-    status: queued
-    priority: 3
-    milestone: mvp-genesis
-    depends_on: []
-    labels: [needs-human:security]
-  - id: MB-007
-    title: "Run ledger: add model + usage-estimate fields and a weekly usage summary"
-    role: builder
-    status: queued
-    priority: 2
-    milestone: mvp-genesis
-    depends_on: [MB-002]
-    labels: [needs-human:schema]
-  - id: MB-008
-    title: "Lifecycle: until-done mode stops itself when all milestone tasks are done"
-    role: builder
-    status: queued
-    priority: 2
-    milestone: mvp-genesis
-    depends_on: [MB-001]
-    labels: []
-  - id: MB-009
-    title: "Portal in monorepo: npm ci, lint and tests green; remove Lovable-specific bits"
-    role: builder
-    status: queued
-    priority: 2
-    milestone: mvp-genesis
-    depends_on: [MB-001]
-    labels: []
-  - id: MB-010
-    title: "Research: shortlist 10 open-source projects worth a Rust rewrite, with licence check (read-only report)"
-    role: researcher
-    status: queued
-    priority: 3
-    milestone: mvp-genesis
-    depends_on: []
-    labels: []
-  - id: MB-011
-    title: "ADR-0005 proposal: orchestration and durable state beyond Phase A"
-    role: planner
-    status: queued
-    priority: 3
-    milestone: mvp-genesis
-    depends_on: [MB-008]
-    labels: []
-  - id: MB-012
-    title: "World model v0: entity model for projects, roadmap, decisions, runs (doc + schema proposal)"
-    role: planner
-    status: queued
-    priority: 3
-    milestone: mvp-genesis
-    depends_on: []
-    labels: [needs-human:schema]
+- id: MB-001
+  title: Make CI green on main (rust, portal, state jobs) and document required checks
+  role: builder
+  status: done
+  priority: 1
+  milestone: mvp-genesis
+  depends_on: []
+  labels: []
+  claimed_by: session_01HiwMvrw5wdELPaC9Cjg2WW
+  pr: https://github.com/MinBitOrg/minbit/pull/16
+- id: MB-002
+  title: 'minbit validate: detect dependency cycles and run JSON Schema validation of state/ in CI'
+  role: builder
+  status: done
+  priority: 1
+  milestone: mvp-genesis
+  depends_on: []
+  labels: []
+  claimed_by: session_01HiwMvqYC1e7yBhiVXMfDGT
+  pr: https://github.com/MinBitOrg/minbit/pull/21
+- id: MB-003
+  title: 'minbit digest: render the daily digest (markdown) from tasks + ledger'
+  role: builder
+  status: done
+  priority: 2
+  milestone: mvp-genesis
+  depends_on: []
+  labels: []
+  claimed_by: session_01HiwMvoBfBaYSNpnr2pWbQC
+  pr: https://github.com/MinBitOrg/minbit/pull/22
+- id: MB-004
+  title: Harden auto-merge workflow (never merge needs-human:*, require reviewer approval)
+  role: builder
+  status: done
+  priority: 1
+  milestone: mvp-genesis
+  depends_on:
+  - MB-001
+  labels:
+  - needs-human:security
+  claimed_by: session_01HiwMvq1LNb7xiFBpds8BSW
+  pr: https://github.com/MinBitOrg/minbit/pull/14
+- id: MB-005
+  title: 'Reviewer role v1: checklist, review 3 agent PRs, propose prompt improvements'
+  role: reviewer
+  status: done
+  priority: 2
+  milestone: mvp-genesis
+  depends_on: []
+  labels: []
+  claimed_by: https://claude.ai/code/session_01HiwMvpv3dBwsKc2xfuzarf
+  pr: https://github.com/MinBitOrg/minbit/pull/23
+- id: MB-006
+  title: 'Experiment: can a Claude Code cloud session run codex exec with a ChatGPT Go login? (report only)'
+  role: researcher
+  status: done
+  priority: 3
+  milestone: mvp-genesis
+  depends_on: []
+  labels:
+  - needs-human:security
+  claimed_by: https://claude.ai/code/session_01HiwMvposK5itynNeXDdiww
+  pr: https://github.com/MinBitOrg/minbit/pull/17
+- id: MB-007
+  title: 'Run ledger: add model + usage-estimate fields and a weekly usage summary'
+  role: builder
+  status: done
+  priority: 2
+  milestone: mvp-genesis
+  depends_on:
+  - MB-002
+  labels:
+  - needs-human:schema
+  claimed_by: https://claude.ai/code/session_01HiwMvotfWd22t7cBfqSjHh
+  pr: https://github.com/MinBitOrg/minbit/pull/29
+- id: MB-008
+  title: 'Lifecycle: until-done mode stops itself when all milestone tasks are done'
+  role: builder
+  status: done
+  priority: 2
+  milestone: mvp-genesis
+  depends_on: []
+  labels: []
+  claimed_by: https://claude.ai/code/session_01HiwMvs1NAmirVs61pjmuUz
+  pr: https://github.com/MinBitOrg/minbit/pull/24
+- id: MB-009
+  title: 'Portal in monorepo: npm ci, lint and tests green; remove Lovable-specific bits'
+  role: builder
+  status: done
+  priority: 2
+  milestone: mvp-genesis
+  depends_on:
+  - MB-001
+  labels: []
+  claimed_by: https://claude.ai/code/session_01HiwMvqN9mavjsMghTehuPM
+  pr: https://github.com/MinBitOrg/minbit/pull/30
+- id: MB-010
+  title: 'Research: shortlist 10 open-source projects worth a Rust rewrite, with licence check (read-only report)'
+  role: researcher
+  status: done
+  priority: 3
+  milestone: mvp-genesis
+  depends_on: []
+  labels: []
+  claimed_by: https://claude.ai/code/session_01HiwMvqent3McuxjAUwyEky
+  pr: https://github.com/MinBitOrg/minbit/pull/18
+- id: MB-011
+  title: 'ADR-0005 proposal: orchestration and durable state beyond Phase A'
+  role: planner
+  status: done
+  priority: 3
+  milestone: mvp-genesis
+  depends_on:
+  - MB-008
+  labels: []
+  claimed_by: https://claude.ai/code/session_01HiwMvqWQ6tU8xNFEX6t3MB
+  pr: https://github.com/MinBitOrg/minbit/pull/35
+- id: MB-013
+  title: 'Heartbeat reconcile: move in_review tasks to done when their PR merged, back to queued when closed unmerged'
+  role: builder
+  status: done
+  priority: 1
+  milestone: mvp-genesis
+  depends_on: []
+  labels: []
+  claimed_by: https://claude.ai/code/session_01HiwMvoyDr8RhE7esRXvQKe
+  pr: https://github.com/MinBitOrg/minbit/pull/28
+- id: MB-014
+  title: 'Heartbeat effective queue: skip tasks that already have an open agent PR'
+  role: builder
+  status: done
+  priority: 2
+  milestone: mvp-genesis
+  depends_on:
+  - MB-013
+  labels: []
+  claimed_by: https://claude.ai/code/session_01HiwMvqqZXW7z89MXos4qYh
+  pr: https://github.com/MinBitOrg/minbit/pull/31
+- id: MB-015
+  title: 'Ledger: one file per run so parallel PRs stop conflicting on the monthly jsonl'
+  role: builder
+  status: done
+  priority: 2
+  milestone: mvp-genesis
+  depends_on:
+  - MB-002
+  labels:
+  - needs-human:schema
+  claimed_by: https://claude.ai/code/session_01HiwMvruiatXJ3ntkKeiHC1
+  pr: https://github.com/MinBitOrg/minbit/pull/34
+- id: MB-016
+  title: 'State files: write tasks.yaml and workspace.yaml atomically (temp file, then rename)'
+  role: builder
+  status: in_review
+  priority: 3
+  milestone: mvp-genesis
+  depends_on:
+  - MB-008
+  labels: []
+  claimed_by: https://claude.ai/code/session_01HiwMvnxxSXPuzxE53YnVKf
+  pr: https://github.com/MinBitOrg/minbit/pull/36
+- id: MB-017
+  title: Switch the portal CI job to npm test so CI and docs use one command
+  role: builder
+  status: done
+  priority: 3
+  milestone: mvp-genesis
+  depends_on:
+  - MB-001
+  labels: []
+  claimed_by: https://claude.ai/code/session_01HiwMvnYEQBGM14zieQdynu
+  pr: https://github.com/MinBitOrg/minbit/pull/37
+- id: MB-012
+  title: 'World model v0: entity model for projects, roadmap, decisions, runs (doc + schema proposal)'
+  role: planner
+  status: done
+  priority: 3
+  milestone: mvp-genesis
+  depends_on: []
+  labels:
+  - needs-human:schema
+  claimed_by: https://claude.ai/code/session_01HiwMvqUiefUU14cXidYyQT
+  pr: https://github.com/MinBitOrg/minbit/pull/19
+- id: MB-018
+  title: 'World model v0: one file per task (state/tasks/), add projects.yaml and roadmap.yaml, extend validate'
+  role: builder
+  status: queued
+  priority: 2
+  milestone: live
+  depends_on:
+  - MB-012
+  labels:
+  - needs-human:schema
+- id: MB-019
+  title: 'Heartbeat: move the integrator steps into genesis/heartbeat-prompt.md and handle a stalled gate (all checks green but blocked → update the PR branch) and a startup_failure (report, never rerun)'
+  role: builder
+  status: done
+  priority: 1
+  milestone: mvp-genesis
+  depends_on: []
+  labels: []
+  claimed_by: https://claude.ai/code/session_01HiwMvqsPAz3KE1X9Q7DcCm
+  pr: https://github.com/MinBitOrg/minbit/pull/33
+- id: MB-020
+  title: 'Proposal: a product role that suggests new roadmap items (features, small services) for maintainer approval; ADR draft only, no code'
+  role: planner
+  status: queued
+  priority: 2
+  milestone: live
+  depends_on:
+  - MB-012
+  labels: []
