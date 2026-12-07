@@ -10,7 +10,7 @@ The same steps are meant to be reproducible elsewhere; host-specific parts are m
 - [ ] Labels synced (`scripts/sync-labels.sh`), auto-merge enabled in repo settings.
 - [ ] AI reviewers installed on the repo (CodeRabbit, Copilot code review) — free on public repos.
 - [ ] `state/workspace.yaml` initialised; `minbit status` runs.
-- [ ] MVP backlog seeded as issues (`scripts/seed-issues.py`, after creating the `mvp-genesis` milestone) and mirrored in `state/tasks/`.
+- [ ] Issues mirror `state/tasks/` (`scripts/sync-issues.py`; kept in sync by the `issues-sync` workflow).
 - [ ] Heartbeat scheduled *(Claude: scheduled task using [`heartbeat-prompt.md`](heartbeat-prompt.md))*.
 - [ ] Digest delivery works (push notification + GitHub digest issue).
 - [ ] Kill switch tested: disabling the heartbeat stops all work; `minbit pause` is respected.
@@ -25,7 +25,7 @@ The same steps are meant to be reproducible elsewhere; host-specific parts are m
    ([docs/ci.md](../docs/ci.md)). Without it, the automerge
    workflow refuses to run (an earlier PR was merged before CI and review finished).
 4. Install CodeRabbit and enable Copilot code review on the repo.
-5. Run `scripts/sync-labels.sh` and `python3 scripts/seed-issues.py` (needs `gh auth login`; create the `mvp-genesis` milestone first).
+5. Run `scripts/sync-labels.sh` and `python3 scripts/sync-issues.py` (needs `gh auth login`; creates milestones, labels and issues).
 6. *(Claude)* In the "AI workspace" Project, start a Claude Code session on the repo with
    [`genesis-prompt.md`](genesis-prompt.md). It verifies the checklist above and fixes what it can.
 7. *(Claude)* Create the heartbeat scheduled task with [`heartbeat-prompt.md`](heartbeat-prompt.md).

@@ -1,0 +1,10 @@
+id: MB-036
+title: 'Automerge backstop for ADR-0018: the gate treats a PR touching brand/**, site/styles.css, site/main.js, site/assets/**, .github/workflows/pages.yml, the minbit site generator source or state/roadmap.yaml as labelled needs-human:release, whatever its labels say'
+role: builder
+status: queued
+priority: 2
+milestone: live
+depends_on:
+- MB-028
+labels:
+- needs-human:security

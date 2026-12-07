@@ -1,8 +1,12 @@
 id: MB-035
 title: 'Proposal for the maintainer: which site/ changes may merge without needs-human:release (generated parts, factual refreshes of existing claims) and which still need it (new claims, design, brand)'
 role: planner
-status: queued
+status: in_review
 priority: 2
 milestone: live
 depends_on: []
-labels: []
+labels:
+- needs-human:security
+- needs-human:release
+claimed_by: https://claude.ai/code/session_01HiwMvqTKoj1nW2KDKjKtkR
+pr: https://github.com/MinBitOrg/minbit/pull/69

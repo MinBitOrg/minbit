@@ -1,0 +1,38 @@
+name: issues-sync
+
+# Keeps GitHub issues and milestones in sync with state/tasks/ (the source of truth).
+# Runs on pushes to main that touch the task list, every 6 hours (merges made by
+# GITHUB_TOKEN-enabled auto-merge don't trigger push workflows), and on demand.
+
+on:
+  push:
+    branches: [main]
+    paths: ["state/tasks/**"]
+  schedule:
+    - cron: "41 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: issues-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    # Only ever run main's own script with the issues:write token (a dispatch on another ref is skipped).
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml==6.0.3
+      - run: python3 scripts/sync-issues.py --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
