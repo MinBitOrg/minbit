@@ -213,10 +213,11 @@ impl State {
             format!("{detail}{ws}"),
         ));
 
-        let (class, word) = if mode.accepts_work() {
-            ("ok", "on")
-        } else {
-            ("warn", "off")
+        // Paused and stopped runs still fire; they only log `skipped` (CLAUDE.md section 1).
+        let (class, word) = match mode {
+            Mode::AlwaysOn | Mode::UntilDone => ("ok", "on"),
+            Mode::Paused => ("warn", "paused"),
+            Mode::Stopped => ("review", "stopped"),
         };
         let last = latest_run(ledger)
             .map(|e| {
@@ -309,11 +310,15 @@ impl State {
 
     /// The `runs` block: the last [`LAST_RUNS`] ledger entries, newest first.
     fn site_runs(&self, ledger: &[LedgerEntry]) -> String {
-        let mut sorted: Vec<&LedgerEntry> = ledger.iter().collect();
-        // Stable sort by parsed time: entries whose ts does not parse keep file order, last.
-        sorted.sort_by_key(|e| parse_ts(&e.ts));
+        // Newest first by parsed time; entries whose ts does not parse follow, in file order.
+        let mut dated: Vec<&LedgerEntry> = ledger
+            .iter()
+            .filter(|e| parse_ts(&e.ts).is_some())
+            .collect();
+        dated.sort_by_key(|e| std::cmp::Reverse(parse_ts(&e.ts)));
+        let undated = ledger.iter().filter(|e| parse_ts(&e.ts).is_none());
         let mut rows = String::new();
-        for e in sorted.iter().rev().take(LAST_RUNS) {
+        for e in dated.into_iter().chain(undated).take(LAST_RUNS) {
             let (class, word) = outcome_st(e.outcome);
             let task = if self.tasks.tasks.iter().any(|t| t.id == e.task) {
                 format!(
@@ -493,6 +498,9 @@ pub fn fill(html: &str, blocks: &BTreeMap<&str, String>) -> Result<String> {
         if body[..c].contains(OPEN) {
             bail!("block {name:?} contains another opening marker");
         }
+        if body[..c].contains(CLOSE) {
+            bail!("block {name:?} contains a closing marker for another block");
+        }
         out.push_str(&rest[..open_end]);
         out.push('\n');
         // Indent the block's first line like the opening marker's line.
@@ -548,45 +556,77 @@ fn copy_dir(src: &Path, dst: &Path) -> Result<()> {
 
 /// Copy `src` (the `site/` directory) to `out` and fill the generated blocks of
 /// `out/index.html`. `out` must be new or empty and must not lie inside `src`; `src` is never
-/// changed. Nothing is written if filling fails.
+/// changed.
+///
+/// The copy is built in a staging directory next to `out` and the filled `index.html` is taken
+/// from that copy, so the output is one consistent snapshot of `src`. Only a complete build is
+/// renamed onto `out`: a failure or interruption leaves `out` untouched (a crash may leave a
+/// hidden `.NAME.minbit-site-*` directory beside it), and of two concurrent builds to the same
+/// `out`, the second rename fails instead of mixing files.
 pub fn write_site(src: &Path, out: &Path, blocks: &BTreeMap<&str, String>) -> Result<()> {
-    let index = src.join("index.html");
-    let html =
-        fs::read_to_string(&index).with_context(|| format!("reading {}", index.display()))?;
-    let filled = fill(&html, blocks).with_context(|| format!("filling {}", index.display()))?;
     let src_abs = src
         .canonicalize()
         .with_context(|| format!("resolving {}", src.display()))?;
+    let name = out
+        .file_name()
+        .with_context(|| format!("{}: output needs a directory name", out.display()))?
+        .to_string_lossy()
+        .into_owned();
+    let parent = match out.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p.to_path_buf(),
+        _ => Path::new(".").to_path_buf(),
+    };
     if out.exists() {
-        if !out.is_dir()
-            || fs::read_dir(out)
+        let empty = out.is_dir()
+            && fs::read_dir(out)
                 .with_context(|| format!("reading {}", out.display()))?
                 .next()
-                .is_some()
-        {
+                .is_none();
+        if !empty {
             bail!("{} exists and is not an empty directory", out.display());
         }
-        if out.canonicalize()?.starts_with(&src_abs) {
-            bail!("output {} lies inside {}", out.display(), src.display());
-        }
-    } else {
-        // Resolve the nearest existing ancestor to catch an output path inside src.
-        let parent = out
-            .ancestors()
-            .skip(1)
-            .find(|a| a.as_os_str().is_empty() || a.exists())
-            .unwrap_or(Path::new("."));
-        let parent = if parent.as_os_str().is_empty() {
-            Path::new(".")
-        } else {
-            parent
-        };
-        if parent.canonicalize()?.starts_with(&src_abs) {
-            bail!("output {} lies inside {}", out.display(), src.display());
-        }
     }
-    copy_dir(src, out)?;
-    crate::write_atomic(&out.join("index.html"), filled.as_bytes())
+    // Inside-src check before anything is created (create_dir_all would otherwise write into src).
+    let existing = parent
+        .ancestors()
+        .find(|a| a.as_os_str().is_empty() || a.exists())
+        .filter(|a| !a.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    if existing.canonicalize()?.starts_with(&src_abs)
+        || (out.exists() && out.canonicalize()?.starts_with(&src_abs))
+    {
+        bail!("output {} lies inside {}", out.display(), src.display());
+    }
+    fs::create_dir_all(&parent).with_context(|| format!("creating {}", parent.display()))?;
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or_default();
+    let staging = parent.join(format!(
+        ".{name}.minbit-site-{}-{stamp}",
+        std::process::id()
+    ));
+    let build = || -> Result<()> {
+        copy_dir(src, &staging)?;
+        let index = staging.join("index.html");
+        let html = fs::read_to_string(&index)
+            .with_context(|| format!("reading {}", src.join("index.html").display()))?;
+        let filled = fill(&html, blocks)
+            .with_context(|| format!("filling {}", src.join("index.html").display()))?;
+        crate::write_atomic(&index, filled.as_bytes())?;
+        // rename(2) replaces an empty directory and fails on a non-empty one.
+        fs::rename(&staging, out).with_context(|| {
+            format!(
+                "publishing to {} (did another build write it first?)",
+                out.display()
+            )
+        })
+    };
+    let result = build();
+    if result.is_err() {
+        let _ = fs::remove_dir_all(&staging);
+    }
+    result
 }
 
 #[cfg(test)]
@@ -670,6 +710,7 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
             "<!-- minbit:x --><!-- /minbit:x --> stray <!-- /minbit:x -->",
             "<!-- minbit:x --> <!-- minbit:x --><!-- /minbit:x -->",
             "<!-- minbit:x",
+            "<!-- minbit:x --> <!-- /minbit:y --> <!-- /minbit:x -->",
         ] {
             assert!(fill(bad, &b).is_err(), "should fail: {bad:?}");
         }
@@ -692,12 +733,27 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
                 Some("javascript:alert(1)"),
             ),
             entry("not a time", "MB-002", "bad ts", None),
+            entry("also bad", "MB-003", "bad ts 2", None),
+            entry(
+                "2026-12-07T12:00:00Z",
+                "MB-003",
+                "off-site",
+                Some("https://example.com/MinBitOrg/minbit/pull/9"),
+            ),
+            entry(
+                "2026-12-07T11:00:00Z",
+                "MB-003",
+                "other repo",
+                Some("https://github.com/MinBitOrg/other/pull/9"),
+            ),
         ];
         let b = s.site_blocks(&ledger);
         let all: String = b.values().cloned().collect();
         assert!(!all.contains("<script>"), "{all}");
         assert!(!all.contains("<b>"), "{all}");
         assert!(!all.contains("javascript:"), "{all}");
+        assert!(!all.contains("example.com"), "{all}");
+        assert!(!all.contains("MinBitOrg/other"), "{all}");
         assert!(all.contains("&lt;script&gt;x&lt;/script&gt;"));
         assert!(b["status"].contains("go &lt;now&gt;"));
 
@@ -707,8 +763,9 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
         // newest first; ts is shown in UTC; unparsable ts sorts last
         let first = runs.find("2026-12-07 14:00 UTC").unwrap();
         let second = runs.find("2026-12-07 13:00 UTC").unwrap();
-        let third = runs.find("not a time").unwrap();
-        assert!(first < second && second < third, "{runs}");
+        assert!(runs.matches("<tr>").count() == LAST_RUNS, "{runs}");
+        assert!(!runs.contains("No runs in the ledger yet"), "{runs}");
+        assert!(first < second, "{runs}");
         assert!(b["status"].contains("Last run 2026-12-07 14:00 UTC"));
 
         let roadmap = &b["roadmap"];
@@ -723,6 +780,32 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
             .starts_with("<pre><span class=\"c\">$</span> minbit status\nworkspace : test\n"));
         assert!(b["cli"]
             .contains("minbit next\nMB-002 [builder] p2 — t &lt;b&gt;MB-002&lt;/b&gt;</pre>"));
+    }
+
+    #[test]
+    fn runs_with_bad_timestamps_keep_file_order_after_dated_ones() {
+        let (_t, s) = state();
+        let ledger = vec![
+            entry("bad one", "MB-001", "first in file", None),
+            entry("bad two", "MB-001", "second in file", None),
+            entry("2026-12-07T10:00:00Z", "MB-001", "dated", None),
+        ];
+        let runs = &s.site_blocks(&ledger)["runs"];
+        let d = runs.find("dated").unwrap();
+        let f = runs.find("first in file").unwrap();
+        let g = runs.find("second in file").unwrap();
+        assert!(d < f && f < g, "{runs}");
+    }
+
+    #[test]
+    fn paused_heartbeat_still_fires() {
+        let (_t, mut s) = state();
+        s.workspace.lifecycle.mode = Mode::Paused;
+        let status = &s.site_blocks(&[])["status"];
+        assert!(
+            status.contains("[warn]</span> paused, every 2h"),
+            "{status}"
+        );
     }
 
     #[test]
@@ -758,5 +841,16 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
         let out2 = tmp.path().join("out2");
         assert!(write_site(&src, &out2, &blocks(&["y"])).is_err());
         assert!(!out2.exists());
+        // an existing empty output directory is filled; no staging directory is left behind
+        let out3 = tmp.path().join("out3");
+        fs::create_dir(&out3).unwrap();
+        write_site(&src, &out3, &blocks(&["x"])).unwrap();
+        assert!(out3.join("assets/a.css").exists());
+        let leftovers: Vec<_> = fs::read_dir(tmp.path())
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().contains("minbit-site"))
+            .collect();
+        assert!(leftovers.is_empty());
     }
 }
