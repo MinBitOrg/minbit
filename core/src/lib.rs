@@ -275,6 +275,8 @@ pub struct State {
     pub roadmap: Roadmap,
     /// File stem of each loaded task file, by task id (checked by [`State::validate`]).
     task_files: HashMap<String, String>,
+    /// Files in `state/tasks/` that are not `*.yaml` (reported by [`State::validate`]).
+    stray_task_files: Vec<String>,
 }
 
 fn read_yaml<T: serde::de::DeserializeOwned + Default>(path: &Path) -> Result<T> {
@@ -435,15 +437,28 @@ impl State {
                 .with_context(|| format!("reading {}", ws_path.display()))?,
         )
         .with_context(|| format!("parsing {}", ws_path.display()))?;
-        let mut tasks = Vec::new();
+        let mut tasks: Vec<Task> = Vec::new();
         let mut task_files = HashMap::new();
+        let mut stray_task_files = Vec::new();
         let tasks_dir = dir.join("tasks");
+        if !tasks_dir.is_dir() && dir.join("tasks.yaml").exists() {
+            bail!(
+                "{} uses the old layout: tasks now live in state/tasks/<id>.yaml (ADR-0012); \
+                 move this branch's task changes there",
+                dir.join("tasks.yaml").display()
+            );
+        }
         if tasks_dir.is_dir() {
             for entry in fs::read_dir(&tasks_dir)
                 .with_context(|| format!("reading {}", tasks_dir.display()))?
             {
                 let path = entry?.path();
                 if path.extension().and_then(|e| e.to_str()) != Some("yaml") {
+                    stray_task_files.push(
+                        path.file_name()
+                            .map(|n| n.to_string_lossy().into_owned())
+                            .unwrap_or_default(),
+                    );
                     continue;
                 }
                 let task: Task = serde_yaml::from_str(
@@ -451,6 +466,13 @@ impl State {
                         .with_context(|| format!("reading {}", path.display()))?,
                 )
                 .with_context(|| format!("parsing {}", path.display()))?;
+                // The id becomes a file name on save: it must be a plain MB-NNN.
+                if !is_task_id(&task.id) {
+                    bail!("{}: task id {:?} is not MB-NNN", path.display(), task.id);
+                }
+                if task_files.contains_key(&task.id) {
+                    bail!("{}: duplicate task id {}", path.display(), task.id);
+                }
                 let stem = path
                     .file_stem()
                     .map(|s| s.to_string_lossy().into_owned())
@@ -467,6 +489,7 @@ impl State {
             projects: read_yaml(&dir.join("projects.yaml"))?,
             roadmap: read_yaml(&dir.join("roadmap.yaml"))?,
             task_files,
+            stray_task_files,
         })
     }
 
@@ -488,9 +511,14 @@ impl State {
             .with_context(|| format!("creating {}", tasks_dir.display()))?;
         for t in &self.tasks.tasks {
             let path = self.task_path(&t.id);
-            let yaml = serde_yaml::to_string(t)?;
-            if fs::read_to_string(&path).ok().as_deref() != Some(yaml.as_str()) {
-                write_atomic(&path, yaml.as_bytes())?;
+            // Compare values, not text: a hand-formatted file whose task did not change is
+            // left exactly as it is.
+            let on_disk: Option<serde_yaml::Value> = fs::read_to_string(&path)
+                .ok()
+                .and_then(|text| serde_yaml::from_str::<Task>(&text).ok())
+                .and_then(|old| serde_yaml::to_value(old).ok());
+            if on_disk != Some(serde_yaml::to_value(t)?) {
+                write_atomic(&path, serde_yaml::to_string(t)?.as_bytes())?;
             }
         }
         let ws_path = self.dir.join("workspace.yaml");
@@ -556,6 +584,16 @@ impl State {
                     .into(),
             );
         }
+        for name in &self.stray_task_files {
+            problems.push(format!(
+                "tasks/{name}: not a task file (expected <id>.yaml)"
+            ));
+        }
+        for file in ["projects.yaml", "roadmap.yaml"] {
+            if !self.dir.join(file).exists() {
+                problems.push(format!("state/{file} is missing (ADR-0012)"));
+            }
+        }
         for t in &self.tasks.tasks {
             if let Some(stem) = self.task_files.get(&t.id) {
                 if stem != &t.id {
@@ -601,7 +639,7 @@ impl State {
             }
         }
         if let Some(active) = &self.workspace.lifecycle.milestone {
-            if !self.roadmap.milestones.is_empty() && !milestones.contains_key(active.as_str()) {
+            if !milestones.contains_key(active.as_str()) {
                 problems.push(format!(
                     "lifecycle.milestone {active} is not in roadmap.yaml"
                 ));
@@ -619,7 +657,7 @@ impl State {
         for t in &self.tasks.tasks {
             let ms = t.milestone.as_deref().and_then(|id| milestones.get(id));
             if let Some(id) = &t.milestone {
-                if !self.roadmap.milestones.is_empty() && ms.is_none() {
+                if ms.is_none() {
                     problems.push(format!("{}: unknown milestone {id}", t.id));
                 }
             }
@@ -656,7 +694,7 @@ impl State {
             }
         }
 
-        // Ledger entries for MB-NNN tasks must name a known task. Other ledger tasks
+        // Ledger entries for MB-* tasks must name a known task. Other ledger tasks
         // (`lifecycle`, `integrator`, ...) are run kinds, not tasks.
         let ids: HashSet<&str> = self.tasks.tasks.iter().map(|t| t.id.as_str()).collect();
         match self.read_ledger() {
@@ -664,7 +702,7 @@ impl State {
                 let mut unknown: Vec<&str> = entries
                     .iter()
                     .map(|e| e.task.as_str())
-                    .filter(|t| is_task_id(t) && !ids.contains(t))
+                    .filter(|t| t.starts_with("MB-") && !ids.contains(t))
                     .collect();
                 unknown.sort_unstable();
                 unknown.dedup();
@@ -1223,6 +1261,7 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
   - { id: MB-003, title: other milestone, role: builder, status: queued, priority: 1, milestone: m2 }
 "#,
         );
+        write_world(&dir);
         let state = State::load(&dir).unwrap();
         (tmp, state)
     }
@@ -1272,6 +1311,47 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
         let s = State::load(&dir).unwrap();
         let ids: Vec<&str> = s.tasks.tasks.iter().map(|t| t.id.as_str()).collect();
         assert_eq!(ids, ["MB-002", "MB-010", "MB-1000"]);
+        assert!(s
+            .validate()
+            .iter()
+            .any(|p| p.starts_with("tasks/README.md: not a task file")));
+    }
+
+    #[test]
+    fn load_rejects_bad_ids_duplicates_and_the_old_layout() {
+        let (_tmp, s) = fixture();
+        let dir = s.dir.clone();
+        let mb1 = fs::read_to_string(s.task_path("MB-001")).unwrap();
+
+        fs::write(dir.join("tasks/copy.yaml"), &mb1).unwrap();
+        let err = State::load(&dir).err().unwrap().to_string();
+        assert!(err.contains("duplicate task id MB-001"), "{err}");
+        fs::remove_file(dir.join("tasks/copy.yaml")).unwrap();
+
+        fs::write(
+            dir.join("tasks/evil.yaml"),
+            mb1.replace("id: MB-001", "id: ../workspace"),
+        )
+        .unwrap();
+        let err = State::load(&dir).err().unwrap().to_string();
+        assert!(err.contains("is not MB-NNN"), "{err}");
+        fs::remove_file(dir.join("tasks/evil.yaml")).unwrap();
+
+        fs::remove_dir_all(dir.join("tasks")).unwrap();
+        fs::write(dir.join("tasks.yaml"), "tasks: []\n").unwrap();
+        let err = State::load(&dir).err().unwrap().to_string();
+        assert!(err.contains("old layout"), "{err}");
+    }
+
+    #[test]
+    fn save_leaves_hand_formatted_unchanged_tasks_alone() {
+        let (_tmp, mut s) = fixture();
+        let path = s.task_path("MB-002");
+        let hand = "# kept\nid: MB-002\ntitle: \"urgent but blocked\"\nrole: builder\nstatus: queued\npriority: 1\nmilestone: m1\ndepends_on: [MB-001]\n";
+        fs::write(&path, hand).unwrap();
+        s.claim("MB-001", "session-1").unwrap();
+        s.save().unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), hand);
     }
 
     #[test]
@@ -1338,7 +1418,7 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
     #[test]
     fn validate_ledger_tasks_must_exist() {
         let (_tmp, s) = fixture();
-        for task in ["MB-001", "MB-404", "lifecycle"] {
+        for task in ["MB-001", "MB-404", "MB-001x", "lifecycle"] {
             let e = LedgerEntry {
                 ts: "2026-12-05T09:30:05+01:00".into(),
                 task: task.into(),
@@ -1353,8 +1433,24 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
         }
         assert_eq!(
             s.validate(),
-            vec!["ledger names unknown task MB-404".to_string()]
+            vec![
+                "ledger names unknown task MB-001x".to_string(),
+                "ledger names unknown task MB-404".to_string()
+            ]
         );
+    }
+
+    #[test]
+    fn validate_requires_projects_and_roadmap() {
+        let (_tmp, s) = fixture();
+        fs::remove_file(s.dir.join("roadmap.yaml")).unwrap();
+        let problems = State::load(&s.dir).unwrap().validate();
+        assert!(problems.contains(&"state/roadmap.yaml is missing (ADR-0012)".to_string()));
+        // Without a roadmap every milestone reference is unknown, not silently accepted.
+        assert!(problems.iter().any(|p| p == "MB-001: unknown milestone m1"));
+        assert!(problems
+            .iter()
+            .any(|p| p == "lifecycle.milestone m1 is not in roadmap.yaml"));
     }
 
     #[test]
