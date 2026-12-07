@@ -151,6 +151,11 @@ class DriftChecks(unittest.TestCase):
         (self.site / "styles.css").write_text(CSS + ":root { --bit: #0b0f0e; }\n")
         [p] = self.colours()
         self.assertIn("--bit is redefined outside the two token blocks", p)
+        (self.site / "styles.css").write_text(CSS + ":root { --bit: #0b0f0e }\n")  # no trailing ";"
+        [p] = self.colours()
+        self.assertIn("--bit is redefined outside the two token blocks", p)
+        (self.site / "styles.css").write_text(CSS.replace("--bit: #0a7a43;", "--bit: #0a7a43"))
+        self.assertEqual(self.colours(), [])  # last declaration of a block without ";"
 
     def test_workspace_comment_lines_are_skipped(self):
         (self.root / "state" / "workspace.yaml").write_text(

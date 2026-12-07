@@ -169,7 +169,8 @@ DARK_ROOT = re.compile(r"(?<![\w-]):root\s*\{([^}]*)\}")
 LIGHT_ROOT = re.compile(
     r"@media\s*\(\s*prefers-color-scheme\s*:\s*light\s*\)\s*\{\s*:root\s*\{([^}]*)\}"
 )
-CSS_VAR = re.compile(r"--([\w-]+)\s*:\s*([^;]+);")
+# A custom property; the last one in a block may omit its ";".
+CSS_VAR = re.compile(r"--([\w-]+)\s*:\s*([^;{}]+?)\s*(?:;|(?=\})|$)")
 CSS_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
 
 
