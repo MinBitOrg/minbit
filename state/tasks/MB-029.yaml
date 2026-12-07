@@ -1,7 +1,7 @@
 id: MB-029
 title: 'minbit site: write a copy of site/ with the marked blocks (status, task counts per milestone, last runs, roadmap with definitions of done) filled from state/; no new dependencies (site/README.md, Keeping it in sync, layer 1)'
 role: builder
-status: in_progress
+status: in_review
 priority: 2
 milestone: live
 depends_on:
@@ -9,3 +9,4 @@ depends_on:
 labels:
 - needs-human:release
 claimed_by: https://claude.ai/code/session_01HiwMvr6maNhU14zsEJZosC
+pr: https://github.com/MinBitOrg/minbit/pull/84
