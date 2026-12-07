@@ -28,9 +28,10 @@ status with the same name posted by anything else does not satisfy it.
 
 1. carry **no** `needs-human:*` label;
 2. were **actually reviewed by an AI** on their current head commit (MB-028, fails closed):
-   the `CodeRabbit` check (app `347564`) or the `Sourcery review` check (app `48477`) concluded
-   `success`, and its title does not say rate-limited, skipped or paused. A rate-limited CodeRabbit
-   run concludes `neutral` and does **not** count;
+   the `CodeRabbit` check (app `347564`) concluded `success` with the summary
+   "Result: Success - Review completed", or the `Sourcery review` check (app `48477`) concluded
+   `success` with "Sourcery completed the review …". Only these exact completed-review summaries
+   count: a rate-limited CodeRabbit run (`neutral`), a skipped or pending run, or Copilot does not;
 3. target a `main` that requires `automerge-gate`.
 
 GitHub then merges once every check above is green. Labeled PRs wait for the maintainer (see

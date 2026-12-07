@@ -2,8 +2,10 @@ name: automerge
 
 # Enables GitHub auto-merge (squash) on agent PRs that carry no needs-human:* label
 # AND whose current head commit was actually reviewed by an AI reviewer (MB-028):
-#   - CodeRabbit (app 347564) check `CodeRabbit` concluded `success`, or
-#   - Sourcery (app 48477) check `Sourcery review` concluded `success`.
+#   - CodeRabbit (app 347564) check `CodeRabbit` concluded `success` with the summary
+#     "Result: Success - Review completed", or
+#   - Sourcery (app 48477) check `Sourcery review` concluded `success` with the summary
+#     "Sourcery completed the review ...".
 # A rate-limited CodeRabbit run concludes `neutral`, which is NOT evidence. Without
 # evidence the gate still passes (a human may merge) but auto-merge stays off.
 # The decision is re-evaluated when one of those reviewer checks completes.
@@ -93,6 +95,8 @@ jobs:
           HEAD_SHA: ${{ needs.gate.outputs.head-sha }}
           REPO: ${{ github.repository }}
         run: |
+          # The default shell is `bash -e` without pipefail; the evidence pipeline needs it.
+          set -o pipefail
           # Keep the required gate blocked until revocation succeeds. Exhausted
           # retries fail this job; the finalizer then publishes a failing check.
           disable_auto() {
@@ -123,22 +127,25 @@ jobs:
             disable_auto
             exit 0
           fi
-          # A newer push is decided by its own run; never enable auto-merge for an unchecked head.
+          # A newer push is decided by its own run, whose gate already blocks merging the new
+          # head. Do nothing here: disabling could undo that newer run's valid decision.
           if [ "$(echo "$INFO" | jq -r '.headRefOid')" != "$HEAD_SHA" ]; then
-            echo "Head moved past $HEAD_SHA: disabling auto-merge; the newer run decides"
-            disable_auto
+            echo "Head moved past $HEAD_SHA: leaving auto-merge to the newer run"
             exit 0
           fi
 
           # MB-028: fail closed unless an AI reviewer actually reviewed this head commit.
-          # A rate-limited CodeRabbit run concludes `neutral`; a pending one has no conclusion.
-          if ! REVIEWED=$(gh api "repos/$REPO/commits/$HEAD_SHA/check-runs?per_page=100" --jq '
-              [.check_runs[]
-               | select(.conclusion == "success")
-               | select((.app.id == 347564 and .name == "CodeRabbit") or
-                        (.app.id == 48477 and .name == "Sourcery review"))
-               | select((.output.title // "") | test("rate.?limit|skip|pause"; "i") | not)
-               | .name] | unique | join(",")'); then
+          # Allowlist the summary each app writes for a completed review; anything else
+          # (rate-limited `neutral`, skipped, pending, unknown wording) is not evidence.
+          # filter=all keeps an earlier success when a later rerun of that check did not succeed.
+          if ! REVIEWED=$(gh api --paginate "repos/$REPO/commits/$HEAD_SHA/check-runs?filter=all&per_page=100" --jq '
+              .check_runs[]
+              | select(.conclusion == "success")
+              | select((.app.id == 347564 and .name == "CodeRabbit" and
+                        ((.output.summary // "") | startswith("Result: Success - Review completed"))) or
+                       (.app.id == 48477 and .name == "Sourcery review" and
+                        ((.output.summary // "") | startswith("Sourcery completed the review"))))
+              | .name' | sort -u | paste -sd, -); then
             echo "::error::Could not read the AI review checks; disabling existing auto-merge"
             disable_auto
             exit 1
