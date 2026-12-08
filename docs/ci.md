@@ -51,6 +51,7 @@ is out of quota), the PR waits; comment `@coderabbitai review` later or merge it
 |---|---|---|
 | CodeRabbit | free OSS (about 1 PR review per hour at our star count; every push counts) | required check `CodeRabbit`. A rate-limited review **passes** the check, so the PR is not reviewed |
 | Sourcery | free Open Source plan (public repos; 250k diff characters per developer per 7 days) | advisory second reviewer, not a required check |
+| MinBit reviewer (fallback, MB-026) | the heartbeat's own Claude subscription (no extra secret or workflow) | The heartbeat run plays [`roles/reviewer.md`](../roles/reviewer.md) on an agent PR whose current head has no completed CodeRabbit or Sourcery review: at most one per run, one comment per head commit (`<!-- minbit-review sha=… -->`). Advisory, **not** merge-gate evidence. See [heartbeat step 2](../genesis/heartbeat-prompt.md) |
 
 A green `CodeRabbit` check therefore means "CodeRabbit ran or was rate-limited", not "reviewed". Sourcery
 coverage shows only in its own `Sourcery review` check and comments. Since MB-028, auto-merge needs a
