@@ -37,13 +37,18 @@ default branch.
    - **Review comments.** Verify each unresolved comment against the current code, fix only the valid
      ones, reply with a short reason to the rest, and resolve them.
    - **`needs-human:*` PRs with a maintainer comment:** act on the comment. Never merge them.
-   - **Fallback review (MB-026).** If an open agent PR has no completed AI review on its current
-     head (the `CodeRabbit` check is rate-limited or skipped and `Sourcery review` has not completed;
-     same test as `automerge.yml`), review it yourself with [`roles/reviewer.md`](../roles/reviewer.md).
-     Post one comment review whose body starts with `<!-- minbit-review sha=<head sha> -->`, and
-     skip a head that already has that marker. At most one fallback review per run, never on a PR
-     this run opened. The review is **advisory**: it does not count as auto-merge evidence
-     (MB-028), so such a PR still waits for CodeRabbit, Sourcery or the maintainer.
+   - **Fallback review (MB-026).** Only for an open agent PR from this repository
+     (`head.repo.full_name` is `MinBitOrg/minbit`; never a fork: the reviewer role runs the PR's
+     code, and this session holds GitHub credentials). If its current head has no review evidence
+     under the exact allowlist in `automerge.yml` (no `CodeRabbit` success with "Result: Success -
+     Review completed" and no `Sourcery review` success with "Sourcery completed the review"), and
+     neither reviewer is still running on that head, review it yourself with
+     [`roles/reviewer.md`](../roles/reviewer.md). Post one comment review whose body starts with
+     `<!-- minbit-review sha=<head sha> -->`, and skip a head that already has that marker. At most
+     one fallback review per run, never on a PR this run opened. **Advisory** means only that it is
+     not auto-merge evidence (MB-028): such a PR still needs CodeRabbit, Sourcery or the maintainer
+     to merge. The role's blocking actions apply as usual (an inline comment on a blocking finding,
+     a missing `needs-human:*` label added, draft when the finding cannot be anchored to a line).
 
    Precedence when reviewers disagree: maintainer > ADRs and CLAUDE.md > CI > MinBit reviewer role >
    CodeRabbit/Copilot (advisory).
