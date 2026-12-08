@@ -51,7 +51,7 @@ is out of quota), the PR waits; comment `@coderabbitai review` later or merge it
 |---|---|---|
 | CodeRabbit | free OSS (about 1 PR review per hour at our star count; every push counts) | required check `CodeRabbit`. A rate-limited review **passes** the check, so the PR is not reviewed |
 | Sourcery | free Open Source plan (public repos; 250k diff characters per developer per 7 days) | advisory second reviewer, not a required check |
-| Claude (fallback, MB-026) | maintainer's Claude subscription via `anthropics/claude-code-action` | [`claude-review.yml`](../.github/workflows/claude-review.yml): runs **only** when CodeRabbit was rate-limited on an agent PR's current head, posts one advisory comment per commit. Not merge-gate evidence. Skips until the maintainer adds the `CLAUDE_CODE_OAUTH_TOKEN` secret |
+| Claude (fallback, MB-026) | maintainer's Claude subscription via `anthropics/claude-code-action` | [`claude-review.yml`](../.github/workflows/claude-review.yml): polls every 30 min; reviews **only** an agent PR whose current head CodeRabbit rate-limited and nobody reviewed, at most one PR per run, one advisory comment per commit. Not merge-gate evidence. Skips until the maintainer adds the `CLAUDE_CODE_OAUTH_TOKEN` secret |
 
 A green `CodeRabbit` check therefore means "CodeRabbit ran or was rate-limited", not "reviewed". Sourcery
 coverage shows only in its own `Sourcery review` check and comments. Since MB-028, auto-merge needs a
