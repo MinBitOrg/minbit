@@ -1,9 +1,11 @@
 id: MB-033
 title: 'Heartbeat docs sync, idempotent: for each PR merged in the last 7 days that changed a file from check-site.py --cited or docs/ (also when it touched site/), queue "site: refresh after #N" unless a task with that title exists; once a week the reviewer role audits the page (new section in roles/reviewer.md) and files each finding as a "site: ..." task (layer 3)'
 role: builder
-status: queued
+status: in_review
 priority: 2
 milestone: live
 depends_on:
 - MB-032
 labels: []
+claimed_by: https://claude.ai/code/session_01HiwMvp4fXCSMgMPT86RgMv
+pr: https://github.com/MinBitOrg/minbit/pull/92
