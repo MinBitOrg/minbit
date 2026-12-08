@@ -153,6 +153,22 @@ jobs:
             it short enough to read on a phone. Write the review as Markdown to
             .review/review.md and do nothing else.
 
+      - name: Refuse a review that contains a credential (before it becomes an artifact)
+        if: steps.need.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CLAUDE_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          if [ ! -s .review/review.md ]; then
+            echo "::error::Claude wrote no review"
+            exit 1
+          fi
+          if grep -qF -e "$GH_TOKEN" -e "$CLAUDE_TOKEN" .review/review.md; then
+            rm -f .review/review.md
+            echo "::error::Review contains a workflow credential; deleted, not uploaded"
+            exit 1
+          fi
+
       - name: Hand only the review file to the posting job
         if: steps.need.outputs.run == 'true'
         uses: actions/upload-artifact@v4
