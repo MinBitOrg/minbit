@@ -7,6 +7,7 @@ milestone: live
 depends_on:
 - MB-025
 labels:
+- needs-human:dependency
 - needs-human:security
 - needs-human:spend
 claimed_by: https://claude.ai/code/session_01HiwMvpSNjViFsoovpmkq9E
