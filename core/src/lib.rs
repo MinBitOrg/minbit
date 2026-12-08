@@ -332,6 +332,22 @@ pub struct PrInfo {
     /// The PR's source branch.
     #[serde(default)]
     pub head: Option<PrHead>,
+    /// The PR's target branch and repository.
+    #[serde(default)]
+    pub base: Option<PrHead>,
+}
+
+impl PrInfo {
+    /// Whether the PR's branch lives in the repository it targets (not a fork). False when
+    /// either repository is unknown.
+    pub fn is_same_repo(&self) -> bool {
+        let name = |h: &Option<PrHead>| {
+            h.as_ref()
+                .and_then(|h| h.repo.as_ref())
+                .map(|r| r.full_name.clone())
+        };
+        matches!((name(&self.head), name(&self.base)), (Some(a), Some(b)) if a == b)
+    }
 }
 
 /// The `head` object of a GitHub pull request (only the branch name is used).
@@ -339,6 +355,15 @@ pub struct PrInfo {
 pub struct PrHead {
     #[serde(rename = "ref")]
     pub branch: String,
+    /// The repository the branch lives in (absent for a deleted fork).
+    #[serde(default)]
+    pub repo: Option<PrRepo>,
+}
+
+/// The `repo` object of a pull request's `head` or `base` (only the full name is used).
+#[derive(Debug, Clone, Deserialize)]
+pub struct PrRepo {
+    pub full_name: String,
 }
 
 impl PrInfo {
@@ -1443,7 +1468,7 @@ impl State {
     /// PR merged at or after `since` that changed a file for which [`needs_site_refresh`] holds,
     /// unless a task with that title already exists in any status. Idempotent: running it twice
     /// queues nothing new. Queues nothing while an open PR in `open_prs` comes from
-    /// [`SITE_REFRESH_BRANCH`]. `cited` must not be empty (an empty list means the
+    /// [`SITE_REFRESH_BRANCH`] in this repository (not a fork). Fails without an active milestone. `cited` must not be empty (an empty list means the
     /// `check-site.py --cited` step failed). The caller is responsible for saving.
     pub fn queue_site_refreshes(
         &mut self,
@@ -1456,8 +1481,13 @@ impl State {
             !cited.is_empty(),
             "the cited-path list is empty (did `check-site.py --cited` fail?)"
         );
+        let Some(milestone) = self.workspace.lifecycle.milestone.clone() else {
+            bail!("no active milestone in workspace.yaml: refresh tasks need one");
+        };
+        // Only a PR from this repository counts: a fork could otherwise reuse the branch name.
         if let Some(pr) = open_prs.iter().find(|p| {
             p.state == "open"
+                && p.is_same_repo()
                 && p.head.as_ref().is_some_and(|h| {
                     h.branch == SITE_REFRESH_BRANCH
                         || h.branch.starts_with(&format!("{SITE_REFRESH_BRANCH}-"))
@@ -1492,7 +1522,7 @@ impl State {
                 role: "builder".into(),
                 status: Status::Queued,
                 priority: 3,
-                milestone: self.workspace.lifecycle.milestone.clone(),
+                milestone: Some(milestone.clone()),
                 depends_on: Vec::new(),
                 labels: Vec::new(),
                 claimed_by: None,
@@ -1796,9 +1826,10 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
         .unwrap();
         let cited = vec!["README.md".to_string()];
         let since = DateTime::parse_from_rfc3339("2026-12-01T00:00:00Z").unwrap();
-        let open = parse_prs(
-            r#"[{"html_url":"u9","state":"open","head":{"ref":"agent/site-refresh-queue"}}]"#,
-        )
+        let repo = r#""repo":{"full_name":"o/r"}"#;
+        let open = parse_prs(&format!(
+            r#"[{{"html_url":"u9","state":"open","head":{{"ref":"agent/site-refresh-queue",{repo}}},"base":{{"ref":"main",{repo}}}}}]"#
+        ))
         .unwrap();
         assert_eq!(
             s.queue_site_refreshes(&merged, &cited, &open, since)
@@ -1806,10 +1837,11 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
             SiteRefresh::QueuePrOpen("u9".into())
         );
         assert_eq!(s.tasks.tasks.len(), 3, "nothing queued");
-        // A look-alike branch does not block.
-        let other = parse_prs(
-            r#"[{"html_url":"u8","state":"open","head":{"ref":"agent/site-refresh-queued"}}]"#,
-        )
+        // A look-alike branch, or the same branch from a fork, does not block.
+        let other = parse_prs(&format!(
+            r#"[{{"html_url":"u8","state":"open","head":{{"ref":"agent/site-refresh-queued",{repo}}},"base":{{"ref":"main",{repo}}}}},
+                {{"html_url":"u7","state":"open","head":{{"ref":"agent/site-refresh-queue","repo":{{"full_name":"x/r"}}}},"base":{{"ref":"main",{repo}}}}}]"#
+        ))
         .unwrap();
         assert!(matches!(
             s.queue_site_refreshes(&merged, &cited, &other, since).unwrap(),
@@ -1817,6 +1849,11 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
         ));
 
         assert!(s.queue_site_refreshes(&merged, &[], &[], since).is_err());
+        let mut no_milestone = State::load(&s.dir).unwrap();
+        no_milestone.workspace.lifecycle.milestone = None;
+        assert!(no_milestone
+            .queue_site_refreshes(&merged, &cited, &[], since)
+            .is_err());
         assert!(parse_merged_files("").is_err());
         let bad = parse_merged_files(
             r#"[{"number": 2, "html_url": "u2", "merged_at": "yesterday", "files": []}]"#,

@@ -69,13 +69,13 @@ default branch.
      (`needs-human:*`), and update state and the ledger on the same branch.
    - **Weekly site audit** (MB-033, [site/README.md](../site/README.md) layer 3). If no file
      `state/ledger/*/*-site-audit.json` on `main` is less than 7 days old (the name starts with its
-     UTC time) and no open PR comes from a branch starting `agent/site-audit`, this run's task is
-     the audit instead of the one `next` returned: follow "Weekly site audit" in
-     [`roles/reviewer.md`](../roles/reviewer.md) on branch `agent/site-audit-<YYYYMMDD>`, ledger
+     UTC time) and no open PR from this repository (not a fork) comes from a branch starting
+     `agent/site-audit`, this run's task is the audit instead of the one `next` returned: follow
+     "Weekly site audit" in [`roles/reviewer.md`](../roles/reviewer.md) on branch `agent/site-audit-<YYYYMMDD>`, ledger
      `--task site-audit --outcome pr_opened` (`done` when it found nothing; the PR then holds only
      the ledger entry, which is how the next run knows the audit happened).
-   - **Site refresh queue** (MB-033, layer 3). Also, once per run and only when no open PR comes
-     from branch `agent/site-refresh-queue`:
+   - **Site refresh queue** (MB-033, layer 3). Also, once per run and only when no open PR from
+     this repository (not a fork) comes from branch `agent/site-refresh-queue`:
      ```
      scripts/merged-files.sh "$(date -u -d '7 days ago' +%FT%TZ)" > merged-files.json &&
        python3 scripts/check-site.py --cited > cited.txt &&
@@ -83,9 +83,9 @@ default branch.
          --not-before 2026-12-08T01:46:00Z
      ```
      It queues `site: refresh after #N` for each PR merged in the last 7 days that changed a file
-     the page cites or `docs/`, unless a task with that title exists. If it queued anything,
-     commit the new task files and a ledger entry (`--task site-refresh --outcome pr_opened`) on
-     branch `agent/site-refresh-queue` and open an unlabeled PR. If a step fails, queue nothing and
+     the page cites or `docs/`, unless a task with that title exists. If `git status --porcelain state/tasks` then shows new files (also
+     ones an interrupted earlier run left), commit them and a ledger entry (`--task site-refresh
+     --outcome pr_opened`) on branch `agent/site-refresh-queue` and open an unlabeled PR. If a step fails, queue nothing and
      note it in the digest: the next run catches up, since queueing is idempotent.
    - If it returns nothing (exit 3), run the **planner** role once: refine the next roadmap item into
      tasks (PR adding files to `state/tasks/`), then stop.
