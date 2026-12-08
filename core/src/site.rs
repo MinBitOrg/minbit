@@ -1,0 +1,875 @@
+//! `minbit site`: write a copy of `site/` with its generated blocks filled from `state/`
+//! (site/README.md, *Keeping it in sync*, layer 1; MB-029).
+//!
+//! Generated parts of `site/index.html` sit between `<!-- minbit:NAME -->` and
+//! `<!-- /minbit:NAME -->`. The committed text between the markers is a dated fallback; this
+//! module replaces it in a copy and never edits `site/` itself, so generated output is never
+//! committed. Every value taken from `state/` is HTML-escaped: task titles and ledger summaries
+//! are written by agents and are data, not markup.
+
+use crate::{LedgerEntry, MilestoneStatus, Mode, Outcome, State, Status};
+use anyhow::{bail, Context, Result};
+use chrono::{DateTime, Utc};
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
+
+/// Base URL for links to repository files; `scripts/check-site.py` checks these resolve.
+pub const REPO_FILE: &str = "https://github.com/MinBitOrg/minbit/blob/main/";
+const REPO_TREE: &str = "https://github.com/MinBitOrg/minbit/tree/main/";
+const PULL_PREFIX: &str = "https://github.com/MinBitOrg/minbit/pull/";
+
+/// How many ledger entries the `runs` block shows, newest first.
+pub const LAST_RUNS: usize = 5;
+
+/// Escape text for HTML element content and double-quoted attribute values.
+pub fn esc(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+fn src_link(path: &str, label: &str) -> String {
+    let base = if path.ends_with('/') {
+        REPO_TREE
+    } else {
+        REPO_FILE
+    };
+    format!(
+        r#"<a class="src" href="{base}{}">{}</a>"#,
+        esc(path.trim_end_matches('/')),
+        esc(label)
+    )
+}
+
+/// A status as the site shows it: the bracketed design-system word (`[ok]`, `[run]`, `[warn]`,
+/// `[review]`, `[todo]`) in its colour; callers follow it with a plain word, never colour alone.
+fn st(class: &str) -> String {
+    format!(r#"<span class="st {class}">[{class}]</span>"#)
+}
+
+fn status_word(s: Status) -> &'static str {
+    match s {
+        Status::Queued => "queued",
+        Status::InProgress => "in progress",
+        Status::InReview => "in review",
+        Status::Done => "done",
+        Status::Blocked => "blocked",
+        Status::Cancelled => "cancelled",
+    }
+}
+
+fn mode_word(m: Mode) -> &'static str {
+    match m {
+        Mode::AlwaysOn => "always-on",
+        Mode::UntilDone => "until-done",
+        Mode::Paused => "paused",
+        Mode::Stopped => "stopped",
+    }
+}
+
+/// `(class, word)` for a ledger outcome.
+fn outcome_st(o: Outcome) -> (&'static str, &'static str) {
+    match o {
+        Outcome::PrOpened => ("review", "pr opened"),
+        Outcome::Done => ("ok", "done"),
+        Outcome::Failed => ("warn", "failed"),
+        Outcome::Blocked => ("warn", "blocked"),
+        Outcome::Skipped => ("todo", "skipped"),
+        Outcome::RateLimited => ("warn", "rate limited"),
+    }
+}
+
+/// Task counts as `20 done · 2 in review · 14 queued` (fixed order, zero counts left out).
+fn counts_text(counts: &[(Status, usize)]) -> String {
+    if counts.is_empty() {
+        return "no tasks yet".into();
+    }
+    counts
+        .iter()
+        .map(|(s, n)| format!("{n} {}", status_word(*s)))
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
+const STATUS_ORDER: [Status; 6] = [
+    Status::Done,
+    Status::InReview,
+    Status::InProgress,
+    Status::Queued,
+    Status::Blocked,
+    Status::Cancelled,
+];
+
+impl State {
+    /// Task counts for one milestone, in [`STATUS_ORDER`], zero counts left out.
+    pub fn milestone_counts(&self, milestone: &str) -> Vec<(Status, usize)> {
+        STATUS_ORDER
+            .iter()
+            .map(|s| {
+                let n = self
+                    .tasks
+                    .tasks
+                    .iter()
+                    .filter(|t| t.milestone.as_deref() == Some(milestone) && t.status == *s)
+                    .count();
+                (*s, n)
+            })
+            .filter(|(_, n)| *n > 0)
+            .collect()
+    }
+
+    /// The text `minbit status` prints.
+    pub fn status_text(&self) -> String {
+        let w = &self.workspace;
+        let mut out = format!("workspace : {}\n", w.name);
+        out.push_str(&format!(
+            "mode      : {:?}{}\n",
+            w.lifecycle.mode,
+            w.lifecycle
+                .milestone
+                .as_ref()
+                .map(|m| format!(" (milestone {m})"))
+                .unwrap_or_default()
+        ));
+        if let Some(r) = &w.lifecycle.reason {
+            out.push_str(&format!("reason    : {r}\n"));
+        }
+        out.push_str(&format!(
+            "budget    : {} · heartbeat every {}h · max {} runs/day\n",
+            w.budget.plan, w.budget.heartbeat_interval_hours, w.budget.max_runs_per_day
+        ));
+        let counts: Vec<String> = self
+            .summary()
+            .iter()
+            .map(|(s, n)| format!("{s:?}={n}"))
+            .collect();
+        out.push_str(&format!("tasks     : {}\n", counts.join(" ")));
+        if !w.lifecycle.mode.accepts_work() {
+            out.push_str("⚠ not accepting work\n");
+        }
+        out
+    }
+
+    /// The `cli` block: `minbit status` and `minbit next` as they print now (without `--prs`,
+    /// so `next` does not know which tasks already have an open PR).
+    fn site_cli(&self) -> String {
+        let next = if !self.workspace.lifecycle.mode.accepts_work() {
+            format!(
+                "workspace is {:?}; no work to pick up",
+                self.workspace.lifecycle.mode
+            )
+        } else if self.until_done_complete() {
+            "until-done complete; the workspace stops on the next run".to_string()
+        } else {
+            match self.next_task() {
+                Some(t) => format!("{} [{}] p{} — {}", t.id, t.role, t.priority, t.title),
+                None => "no ready task in the active milestone".to_string(),
+            }
+        };
+        format!(
+            "<pre><span class=\"c\">$</span> minbit status\n{}<span class=\"c\">$</span> minbit next\n{}</pre>",
+            esc(&self.status_text()),
+            esc(&next)
+        )
+    }
+
+    /// The `status` block: one table body of rows derived from `state/` only.
+    fn site_status(&self, ledger: &[LedgerEntry]) -> String {
+        let w = &self.workspace;
+        let ws = src_link("state/workspace.yaml", "workspace.yaml");
+        let row = |part: &str, status: String, detail: String| {
+            format!(
+                "        <tr><th scope=\"row\">{part}</th><td>{status}</td><td>{detail}</td></tr>\n"
+            )
+        };
+        let mut rows = String::new();
+
+        let mode = w.lifecycle.mode;
+        let class = match mode {
+            Mode::AlwaysOn | Mode::UntilDone => "run",
+            Mode::Paused => "warn",
+            Mode::Stopped => "review",
+        };
+        let mut detail = String::new();
+        if let Some(m) = &w.lifecycle.milestone {
+            detail.push_str(&format!("Milestone <code>{}</code>. ", esc(m)));
+        }
+        if let Some(r) = &w.lifecycle.reason {
+            detail.push_str(&format!("{}. ", esc(r.trim_end_matches('.'))));
+        }
+        rows.push_str(&row(
+            "lifecycle",
+            format!("{} {}", st(class), esc(mode_word(mode))),
+            format!("{detail}{ws}"),
+        ));
+
+        // Paused and stopped runs still fire; they only log `skipped` (CLAUDE.md section 1).
+        let (class, word) = match mode {
+            Mode::AlwaysOn | Mode::UntilDone => ("ok", "on"),
+            Mode::Paused => ("warn", "paused"),
+            Mode::Stopped => ("review", "stopped"),
+        };
+        let last = latest_run(ledger)
+            .map(|e| {
+                let (_, o) = outcome_st(e.outcome);
+                format!(" Last run {}, {}.", esc(&utc_time(&e.ts)), o)
+            })
+            .unwrap_or_default();
+        rows.push_str(&row(
+            "heartbeat",
+            format!(
+                "{} {word}, every {}h",
+                st(class),
+                w.budget.heartbeat_interval_hours
+            ),
+            format!(
+                "At most {} runs a day on the <code>{}</code> plan.{last} {} {}",
+                w.budget.max_runs_per_day,
+                esc(&w.budget.plan),
+                ws,
+                src_link("state/ledger/", "state/ledger/")
+            ),
+        ));
+
+        rows.push_str(&row(
+            "tasks",
+            format!(
+                "{} {} open",
+                st("run"),
+                self.tasks
+                    .tasks
+                    .iter()
+                    .filter(|t| !matches!(t.status, Status::Done | Status::Cancelled))
+                    .count()
+            ),
+            format!(
+                "{}. {}",
+                esc(&counts_text(&self.summary_in(&STATUS_ORDER))),
+                src_link("state/tasks/", "state/tasks/")
+            ),
+        ));
+
+        let labels = w.guardrails.escalation_labels.len();
+        let (st_html, detail) = if w.guardrails.auto_merge {
+            (
+                format!("{} on", st("ok")),
+                format!(
+                    "Agent pull requests merge when the required checks pass; the {labels} \
+                     <code>needs-human:*</code> labels wait for the maintainer."
+                ),
+            )
+        } else {
+            (
+                format!("{} off", st("review")),
+                "Every pull request waits for the maintainer.".to_string(),
+            )
+        };
+        rows.push_str(&row(
+            "auto-merge",
+            st_html,
+            format!("{detail} {ws} {}", src_link("docs/ci.md", "docs/ci.md")),
+        ));
+
+        let (st_html, flag) = if w.guardrails.releases_allowed {
+            (format!("{} allowed", st("ok")), "true")
+        } else {
+            (format!("{} off", st("review")), "false")
+        };
+        rows.push_str(&row(
+            "releases",
+            st_html,
+            format!("<code>releases_allowed: {flag}</code>. {ws}"),
+        ));
+
+        format!("<tbody>\n{rows}      </tbody>")
+    }
+
+    /// Counts per status in a given order, zero counts left out.
+    fn summary_in(&self, order: &[Status]) -> Vec<(Status, usize)> {
+        order
+            .iter()
+            .map(|s| {
+                (
+                    *s,
+                    self.tasks.tasks.iter().filter(|t| t.status == *s).count(),
+                )
+            })
+            .filter(|(_, n)| *n > 0)
+            .collect()
+    }
+
+    /// The `runs` block: the last [`LAST_RUNS`] ledger entries, newest first.
+    fn site_runs(&self, ledger: &[LedgerEntry]) -> String {
+        // Newest first by parsed time; entries whose ts does not parse follow, in file order.
+        let mut dated: Vec<&LedgerEntry> = ledger
+            .iter()
+            .filter(|e| parse_ts(&e.ts).is_some())
+            .collect();
+        dated.sort_by_key(|e| std::cmp::Reverse(parse_ts(&e.ts)));
+        let undated = ledger.iter().filter(|e| parse_ts(&e.ts).is_none());
+        let mut rows = String::new();
+        for e in dated.into_iter().chain(undated).take(LAST_RUNS) {
+            let (class, word) = outcome_st(e.outcome);
+            let task = if self.tasks.tasks.iter().any(|t| t.id == e.task) {
+                format!(
+                    r#"<a href="{REPO_FILE}state/tasks/{0}.yaml">{0}</a>"#,
+                    esc(&e.task)
+                )
+            } else {
+                esc(&e.task)
+            };
+            let pr =
+                e.pr.as_deref()
+                    .filter(|u| {
+                        u.strip_prefix(PULL_PREFIX)
+                            .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+                    })
+                    .map(|u| {
+                        format!(
+                            r#" <a href="{0}">#{1}</a>"#,
+                            esc(u),
+                            esc(&u[PULL_PREFIX.len()..])
+                        )
+                    })
+                    .unwrap_or_default();
+            rows.push_str(&format!(
+                "        <tr><th scope=\"row\">{}</th><td>{} {}</td><td>{task}: {}{pr}</td></tr>\n",
+                esc(&utc_time(&e.ts)),
+                st(class),
+                word,
+                esc(&e.summary)
+            ));
+        }
+        if rows.is_empty() {
+            rows.push_str(
+                "        <tr><th scope=\"row\">none</th><td></td><td>No runs in the ledger yet.</td></tr>\n",
+            );
+        }
+        format!("<tbody>\n{rows}      </tbody>")
+    }
+
+    /// The `roadmap` block: every milestone with its status, definition of done and task counts.
+    fn site_roadmap(&self) -> String {
+        let mut out = String::from("<ol class=\"phases\">\n");
+        let src = src_link("state/roadmap.yaml", "roadmap.yaml");
+        for (i, m) in self.roadmap.milestones.iter().enumerate() {
+            let (class, word) = match m.status {
+                MilestoneStatus::Done => ("ok", "done"),
+                MilestoneStatus::Active => ("run", "active"),
+                MilestoneStatus::Planned => ("todo", "planned"),
+                MilestoneStatus::Dropped => ("review", "dropped"),
+            };
+            // Titles read "Name — what it means"; the name is the heading.
+            let (name, rest) = match m.title.split_once(" — ") {
+                Some((a, b)) => (a, Some(b)),
+                None => (m.title.as_str(), None),
+            };
+            let mut lead = rest.map(capitalise).unwrap_or_default();
+            if !lead.is_empty() && !lead.ends_with('.') {
+                lead.push('.');
+            }
+            if let Some(t) = &m.target {
+                let date = chrono::NaiveDate::parse_from_str(t, "%Y-%m-%d")
+                    .map(|d| d.format("%-d %b %Y").to_string())
+                    .unwrap_or_else(|_| t.clone());
+                lead.push_str(&format!(" Target {date}."));
+            }
+            out.push_str(&format!(
+                "        <li><span class=\"n\">{}</span><div><h3>{} {} {}</h3>\n",
+                i + 1,
+                esc(name),
+                st(class),
+                word
+            ));
+            if !lead.trim().is_empty() {
+                out.push_str(&format!("          <p>{}</p>\n", esc(lead.trim())));
+            }
+            if !m.definition_of_done.is_empty() {
+                let items: Vec<String> = m
+                    .definition_of_done
+                    .iter()
+                    .map(|d| format!("<br>– {}", esc(d)))
+                    .collect();
+                out.push_str(&format!("          <p>Done when:{}</p>\n", items.concat()));
+            }
+            out.push_str(&format!(
+                "          <p>Tasks: {}.</p>\n",
+                esc(&counts_text(&self.milestone_counts(&m.id)))
+            ));
+            out.push_str(&format!(
+                "          <p class=\"srcs\">{src} {}</p></div></li>\n",
+                src_link("state/tasks/", "state/tasks/")
+            ));
+        }
+        out.push_str("      </ol>");
+        out
+    }
+
+    /// Every generated block, by marker name.
+    pub fn site_blocks(&self, ledger: &[LedgerEntry]) -> BTreeMap<&'static str, String> {
+        BTreeMap::from([
+            ("cli", self.site_cli()),
+            ("status", self.site_status(ledger)),
+            ("runs", self.site_runs(ledger)),
+            ("roadmap", self.site_roadmap()),
+        ])
+    }
+}
+
+fn capitalise(s: &str) -> String {
+    let mut c = s.chars();
+    match c.next() {
+        Some(f) => f.to_uppercase().chain(c).collect(),
+        None => String::new(),
+    }
+}
+
+fn parse_ts(ts: &str) -> Option<DateTime<Utc>> {
+    DateTime::parse_from_rfc3339(ts)
+        .ok()
+        .map(|t| t.with_timezone(&Utc))
+}
+
+/// `2026-12-07 14:21 UTC`, or the raw text if it does not parse.
+fn utc_time(ts: &str) -> String {
+    parse_ts(ts)
+        .map(|t| t.format("%Y-%m-%d %H:%M UTC").to_string())
+        .unwrap_or_else(|| ts.to_string())
+}
+
+fn latest_run(ledger: &[LedgerEntry]) -> Option<&LedgerEntry> {
+    ledger
+        .iter()
+        .filter(|e| parse_ts(&e.ts).is_some())
+        .max_by_key(|e| parse_ts(&e.ts))
+}
+
+const OPEN: &str = "<!-- minbit:";
+const CLOSE: &str = "<!-- /minbit:";
+const END: &str = " -->";
+
+/// Replace the text between each `<!-- minbit:NAME -->` / `<!-- /minbit:NAME -->` pair with
+/// `blocks[NAME]`, keeping the markers. Fails on a marker without a block, a block without a
+/// marker, a block marked twice, or an unclosed or mismatched marker: a typo must not silently
+/// leave stale text on the public page.
+pub fn fill(html: &str, blocks: &BTreeMap<&str, String>) -> Result<String> {
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    let mut seen: Vec<String> = Vec::new();
+    while let Some(i) = rest.find(OPEN) {
+        if let Some(c) = rest.find(CLOSE) {
+            if c < i {
+                bail!(
+                    "closing marker before any opening marker near {:?}",
+                    rest[c..].chars().take(40).collect::<String>()
+                );
+            }
+        }
+        let after = &rest[i + OPEN.len()..];
+        let len = after
+            .find(END)
+            .context("unterminated <!-- minbit:… marker")?;
+        let name = &after[..len];
+        if name.is_empty() || !name.chars().all(|c| c.is_ascii_lowercase() || c == '-') {
+            bail!("bad block name {name:?}");
+        }
+        let block = blocks.get(name).with_context(|| {
+            format!("site has a marker for block {name:?} that minbit site does not generate")
+        })?;
+        if seen.iter().any(|s| s == name) {
+            bail!("block {name:?} is marked twice");
+        }
+        let open_end = i + OPEN.len() + len + END.len();
+        let close = format!("{CLOSE}{name}{END}");
+        let body = &rest[open_end..];
+        let c = body
+            .find(&close)
+            .with_context(|| format!("block {name:?} has no closing marker"))?;
+        if body[..c].contains(OPEN) {
+            bail!("block {name:?} contains another opening marker");
+        }
+        if body[..c].contains(CLOSE) {
+            bail!("block {name:?} contains a closing marker for another block");
+        }
+        out.push_str(&rest[..open_end]);
+        out.push('\n');
+        // Indent the block's first line like the opening marker's line.
+        let line_start = rest[..i].rfind('\n').map(|n| n + 1).unwrap_or(0);
+        let open_indent = &rest[line_start..i];
+        if open_indent.chars().all(|ch| ch == ' ' || ch == '\t') {
+            out.push_str(open_indent);
+        }
+        out.push_str(block);
+        out.push('\n');
+        // Keep the closing marker's own line indentation.
+        let indent_start = body[..c].rfind('\n').map(|n| n + 1).unwrap_or(c);
+        let indent = &body[indent_start..c];
+        if indent.chars().all(|ch| ch == ' ' || ch == '\t') {
+            out.push_str(indent);
+        }
+        out.push_str(&close);
+        rest = &body[c + close.len()..];
+        seen.push(name.to_string());
+    }
+    if rest.contains(CLOSE) {
+        bail!("closing marker without an opening marker");
+    }
+    out.push_str(rest);
+    for name in blocks.keys() {
+        if !seen.iter().any(|s| s == name) {
+            bail!("site/index.html has no marker for block {name:?}");
+        }
+    }
+    Ok(out)
+}
+
+fn copy_dir(src: &Path, dst: &Path) -> Result<()> {
+    fs::create_dir_all(dst).with_context(|| format!("creating {}", dst.display()))?;
+    for entry in fs::read_dir(src).with_context(|| format!("reading {}", src.display()))? {
+        let entry = entry?;
+        let ty = entry.file_type()?;
+        let to = dst.join(entry.file_name());
+        if ty.is_dir() {
+            copy_dir(&entry.path(), &to)?;
+        } else if ty.is_file() {
+            fs::copy(entry.path(), &to)
+                .with_context(|| format!("copying {}", entry.path().display()))?;
+        } else {
+            bail!(
+                "{}: not a regular file or directory (symlinks are not copied)",
+                entry.path().display()
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Copy `src` (the `site/` directory) to `out` and fill the generated blocks of
+/// `out/index.html`. `out` must be new or empty and must not lie inside `src`; `src` is never
+/// changed.
+///
+/// The copy is built in a staging directory next to `out` and the filled `index.html` is taken
+/// from that copy, so the output is one consistent snapshot of `src`. Only a complete build is
+/// renamed onto `out`: a failure or interruption leaves `out` untouched (a crash may leave a
+/// hidden `.NAME.minbit-site-*` directory beside it), and of two concurrent builds to the same
+/// `out`, the second rename fails instead of mixing files.
+pub fn write_site(src: &Path, out: &Path, blocks: &BTreeMap<&str, String>) -> Result<()> {
+    let src_abs = src
+        .canonicalize()
+        .with_context(|| format!("resolving {}", src.display()))?;
+    let name = out
+        .file_name()
+        .with_context(|| format!("{}: output needs a directory name", out.display()))?
+        .to_string_lossy()
+        .into_owned();
+    let parent = match out.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p.to_path_buf(),
+        _ => Path::new(".").to_path_buf(),
+    };
+    if out.exists() {
+        let empty = out.is_dir()
+            && fs::read_dir(out)
+                .with_context(|| format!("reading {}", out.display()))?
+                .next()
+                .is_none();
+        if !empty {
+            bail!("{} exists and is not an empty directory", out.display());
+        }
+    }
+    // Inside-src check before anything is created (create_dir_all would otherwise write into src).
+    let existing = parent
+        .ancestors()
+        .find(|a| a.as_os_str().is_empty() || a.exists())
+        .filter(|a| !a.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    // `..` after a missing component would resolve only once create_dir_all ran.
+    if out
+        .components()
+        .any(|c| c == std::path::Component::ParentDir)
+    {
+        bail!("output {} must not contain `..`", out.display());
+    }
+    if existing.canonicalize()?.starts_with(&src_abs)
+        || (out.exists() && out.canonicalize()?.starts_with(&src_abs))
+    {
+        bail!("output {} lies inside {}", out.display(), src.display());
+    }
+    fs::create_dir_all(&parent).with_context(|| format!("creating {}", parent.display()))?;
+    if parent.canonicalize()?.starts_with(&src_abs) {
+        bail!("output {} lies inside {}", out.display(), src.display());
+    }
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or_default();
+    let staging = parent.join(format!(
+        ".{name}.minbit-site-{}-{stamp}",
+        std::process::id()
+    ));
+    let build = || -> Result<()> {
+        copy_dir(src, &staging)?;
+        let index = staging.join("index.html");
+        let html = fs::read_to_string(&index)
+            .with_context(|| format!("reading {}", src.join("index.html").display()))?;
+        let filled = fill(&html, blocks)
+            .with_context(|| format!("filling {}", src.join("index.html").display()))?;
+        crate::write_atomic(&index, filled.as_bytes())?;
+        // rename(2) replaces an empty directory and fails on a non-empty one.
+        fs::rename(&staging, out).with_context(|| {
+            format!(
+                "publishing to {} (did another build write it first?)",
+                out.display()
+            )
+        })
+    };
+    let result = build();
+    if result.is_err() {
+        let _ = fs::remove_dir_all(&staging);
+    }
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn state() -> (tempfile::TempDir, State) {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("state");
+        fs::create_dir_all(dir.join("tasks")).unwrap();
+        fs::write(
+            dir.join("workspace.yaml"),
+            r#"version: 1
+name: test
+lifecycle: { mode: until-done, milestone: m1, reason: "go <now>", updated_at: "2026-11-15T18:30:00+01:00" }
+budget: { plan: p, heartbeat_interval_hours: 2, max_runs_per_day: 8 }
+guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["needs-human:schema"] }
+"#,
+        )
+        .unwrap();
+        for (id, status, ms) in [
+            ("MB-001", "done", "m1"),
+            ("MB-002", "queued", "m1"),
+            ("MB-003", "in_review", "m1"),
+            ("MB-004", "queued", "m2"),
+        ] {
+            fs::write(
+                dir.join("tasks").join(format!("{id}.yaml")),
+                format!("{{ id: {id}, title: \"t <b>{id}</b>\", role: builder, status: {status}, priority: 2, milestone: {ms} }}\n"),
+            )
+            .unwrap();
+        }
+        fs::write(
+            dir.join("roadmap.yaml"),
+            r#"milestones:
+- { id: m1, project: p1, title: "First — do the <first> thing", status: active, target: "2026-12-14", definition_of_done: ["a & b", "c"] }
+- { id: m2, project: p1, title: Second, status: planned }
+"#,
+        )
+        .unwrap();
+        let state = State::load(&dir).unwrap();
+        (tmp, state)
+    }
+
+    fn entry(ts: &str, task: &str, summary: &str, pr: Option<&str>) -> LedgerEntry {
+        LedgerEntry {
+            ts: ts.into(),
+            task: task.into(),
+            session: None,
+            outcome: Outcome::PrOpened,
+            summary: summary.into(),
+            pr: pr.map(Into::into),
+            model: None,
+            usage_estimate: None,
+        }
+    }
+
+    fn blocks(names: &[&'static str]) -> BTreeMap<&'static str, String> {
+        names.iter().map(|n| (*n, format!("NEW {n}"))).collect()
+    }
+
+    #[test]
+    fn fill_replaces_between_markers_and_keeps_the_rest() {
+        let html = "a\n  <!-- minbit:x -->\n  old\n  <!-- /minbit:x -->\nb <!-- minbit:y -->old<!-- /minbit:y --> c\n";
+        let out = fill(html, &blocks(&["x", "y"])).unwrap();
+        assert_eq!(
+            out,
+            "a\n  <!-- minbit:x -->\n  NEW x\n  <!-- /minbit:x -->\nb <!-- minbit:y -->\nNEW y\n<!-- /minbit:y --> c\n"
+        );
+    }
+
+    #[test]
+    fn fill_fails_closed_on_marker_mistakes() {
+        let b = blocks(&["x"]);
+        for bad in [
+            "no markers at all",
+            "<!-- minbit:x -->open only",
+            "<!-- minbit:x --><!-- /minbit:x --><!-- minbit:x --><!-- /minbit:x -->",
+            "<!-- minbit:x --><!-- /minbit:x --><!-- minbit:z --><!-- /minbit:z -->",
+            "<!-- /minbit:x --><!-- minbit:x --><!-- /minbit:x -->",
+            "<!-- minbit:x --><!-- /minbit:x --> stray <!-- /minbit:x -->",
+            "<!-- minbit:x --> <!-- minbit:x --><!-- /minbit:x -->",
+            "<!-- minbit:x",
+            "<!-- /minbit:x -->🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀🦀<!-- minbit:x --><!-- /minbit:x -->",
+            "<!-- minbit:x --> <!-- /minbit:y --> <!-- /minbit:x -->",
+        ] {
+            assert!(fill(bad, &b).is_err(), "should fail: {bad:?}");
+        }
+    }
+
+    #[test]
+    fn blocks_escape_state_text_and_link_only_repo_prs() {
+        let (_t, s) = state();
+        let ledger = vec![
+            entry(
+                "2026-12-07T15:00:00+01:00",
+                "MB-001",
+                "<script>x</script>",
+                Some("https://github.com/MinBitOrg/minbit/pull/7"),
+            ),
+            entry(
+                "2026-12-07T13:00:00Z",
+                "integrator",
+                "older",
+                Some("javascript:alert(1)"),
+            ),
+            entry("not a time", "MB-002", "bad ts", None),
+            entry("also bad", "MB-003", "bad ts 2", None),
+            entry(
+                "2026-12-07T12:00:00Z",
+                "MB-003",
+                "off-site",
+                Some("https://example.com/MinBitOrg/minbit/pull/9"),
+            ),
+            entry(
+                "2026-12-07T11:00:00Z",
+                "MB-003",
+                "other repo",
+                Some("https://github.com/MinBitOrg/other/pull/9"),
+            ),
+        ];
+        let b = s.site_blocks(&ledger);
+        let all: String = b.values().cloned().collect();
+        assert!(!all.contains("<script>"), "{all}");
+        assert!(!all.contains("<b>"), "{all}");
+        assert!(!all.contains("javascript:"), "{all}");
+        assert!(!all.contains("example.com"), "{all}");
+        assert!(!all.contains("MinBitOrg/other"), "{all}");
+        assert!(all.contains("&lt;script&gt;x&lt;/script&gt;"));
+        assert!(b["status"].contains("go &lt;now&gt;"));
+
+        let runs = &b["runs"];
+        assert!(runs.contains(r#"<a href="https://github.com/MinBitOrg/minbit/pull/7">#7</a>"#));
+        assert!(runs.contains("state/tasks/MB-001.yaml"));
+        // newest first; ts is shown in UTC; unparsable ts sorts last
+        let first = runs.find("2026-12-07 14:00 UTC").unwrap();
+        let second = runs.find("2026-12-07 13:00 UTC").unwrap();
+        assert!(runs.matches("<tr>").count() == LAST_RUNS, "{runs}");
+        assert!(!runs.contains("No runs in the ledger yet"), "{runs}");
+        assert!(first < second, "{runs}");
+        assert!(b["status"].contains("Last run 2026-12-07 14:00 UTC"));
+
+        let roadmap = &b["roadmap"];
+        assert!(roadmap.contains("<h3>First <span class=\"st run\">[run]</span> active</h3>"));
+        assert!(roadmap.contains("Do the &lt;first&gt; thing. Target 14 Dec 2026."));
+        assert!(roadmap.contains("<br>– a &amp; b<br>– c</p>"));
+        assert!(roadmap.contains("Tasks: 1 done · 1 in review · 1 queued."));
+        assert!(roadmap.contains("<h3>Second <span class=\"st todo\">[todo]</span> planned</h3>"));
+        assert!(roadmap.contains("Tasks: 1 queued."));
+
+        assert!(b["cli"]
+            .starts_with("<pre><span class=\"c\">$</span> minbit status\nworkspace : test\n"));
+        assert!(b["cli"]
+            .contains("minbit next\nMB-002 [builder] p2 — t &lt;b&gt;MB-002&lt;/b&gt;</pre>"));
+    }
+
+    #[test]
+    fn runs_with_bad_timestamps_keep_file_order_after_dated_ones() {
+        let (_t, s) = state();
+        let ledger = vec![
+            entry("bad one", "MB-001", "first in file", None),
+            entry("bad two", "MB-001", "second in file", None),
+            entry("2026-12-07T10:00:00Z", "MB-001", "dated", None),
+        ];
+        let runs = &s.site_blocks(&ledger)["runs"];
+        let d = runs.find("dated").unwrap();
+        let f = runs.find("first in file").unwrap();
+        let g = runs.find("second in file").unwrap();
+        assert!(d < f && f < g, "{runs}");
+    }
+
+    #[test]
+    fn paused_heartbeat_still_fires() {
+        let (_t, mut s) = state();
+        s.workspace.lifecycle.mode = Mode::Paused;
+        let status = &s.site_blocks(&[])["status"];
+        assert!(
+            status.contains("[warn]</span> paused, every 2h"),
+            "{status}"
+        );
+    }
+
+    #[test]
+    fn no_runs_gives_a_placeholder_row() {
+        let (_t, s) = state();
+        assert!(s.site_blocks(&[])["runs"].contains("No runs in the ledger yet."));
+    }
+
+    #[test]
+    fn write_site_copies_and_fills_without_touching_src() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("site");
+        fs::create_dir_all(src.join("assets")).unwrap();
+        let html = "<p><!-- minbit:x -->old<!-- /minbit:x --></p>";
+        fs::write(src.join("index.html"), html).unwrap();
+        fs::write(src.join("assets/a.css"), "body{}").unwrap();
+        let out = tmp.path().join("out");
+        write_site(&src, &out, &blocks(&["x"])).unwrap();
+        assert_eq!(
+            fs::read_to_string(out.join("index.html")).unwrap(),
+            "<p><!-- minbit:x -->\nNEW x\n<!-- /minbit:x --></p>"
+        );
+        assert_eq!(
+            fs::read_to_string(out.join("assets/a.css")).unwrap(),
+            "body{}"
+        );
+        assert_eq!(fs::read_to_string(src.join("index.html")).unwrap(), html);
+
+        // non-empty output, output inside src, and a fill error are refused
+        assert!(write_site(&src, &out, &blocks(&["x"])).is_err());
+        assert!(write_site(&src, &src.join("gen"), &blocks(&["x"])).is_err());
+        assert!(!src.join("gen").exists());
+        let sneaky = tmp
+            .path()
+            .join("missing")
+            .join("..")
+            .join("site")
+            .join("gen");
+        assert!(write_site(&src, &sneaky, &blocks(&["x"])).is_err());
+        assert!(!src.join("gen").exists());
+        let out2 = tmp.path().join("out2");
+        assert!(write_site(&src, &out2, &blocks(&["y"])).is_err());
+        assert!(!out2.exists());
+        // an existing empty output directory is filled; no staging directory is left behind
+        let out3 = tmp.path().join("out3");
+        fs::create_dir(&out3).unwrap();
+        write_site(&src, &out3, &blocks(&["x"])).unwrap();
+        assert!(out3.join("assets/a.css").exists());
+        let leftovers: Vec<_> = fs::read_dir(tmp.path())
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().contains("minbit-site"))
+            .collect();
+        assert!(leftovers.is_empty());
+    }
+}

@@ -1,7 +1,7 @@
 id: MB-025
 title: 'Digest: list PRs merged without any AI review (CodeRabbit rate-limited and no Sourcery/other review) under Usage notes'
 role: builder
-status: in_review
+status: done
 priority: 2
 milestone: live
 depends_on: []
