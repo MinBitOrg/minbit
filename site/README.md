@@ -95,8 +95,9 @@ MB-035 build them (milestone `live`).
   `push` run, as GitHub suppresses events from `GITHUB_TOKEN`; those changes appear at the next
   human merge or the daily run, unless a heartbeat dispatches `pages.yml` first: each heartbeat
   does so when no `pages.yml` run exists for the current `main` commit
-  ([heartbeat prompt](../genesis/heartbeat-prompt.md), step 3), so the delay is at most one
-  heartbeat interval.
+  ([heartbeat prompt](../genesis/heartbeat-prompt.md), step 3), so a deploy is attempted within
+  one heartbeat interval. Publishing still needs that run to succeed: a failed run is reported in
+  the digest, not retried, so the page stays stale until it is fixed or the next deploy succeeds.
 
 ### Docs published with the site
 

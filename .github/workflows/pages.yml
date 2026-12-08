@@ -20,9 +20,9 @@ permissions:
 
 # One queue for everything that can deploy (push, schedule, dispatch): runs never overlap, a newer
 # pending run replaces an older pending one, so an older commit cannot publish over a newer one.
-# Each PR gets its own queue and never waits on a deployment.
+# Each PR, and a manual run on any other branch, gets its own queue and never displaces a main run.
 concurrency:
-  group: pages-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'main' }}
+  group: pages-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref == 'refs/heads/main' && 'main' || github.ref }}
   cancel-in-progress: false
 
 jobs:
