@@ -37,6 +37,13 @@ default branch.
    - **Review comments.** Verify each unresolved comment against the current code, fix only the valid
      ones, reply with a short reason to the rest, and resolve them.
    - **`needs-human:*` PRs with a maintainer comment:** act on the comment. Never merge them.
+   - **Fallback review (MB-026).** If an open agent PR has no completed AI review on its current
+     head (the `CodeRabbit` check is rate-limited or skipped and `Sourcery review` has not completed;
+     same test as `automerge.yml`), review it yourself with [`roles/reviewer.md`](../roles/reviewer.md).
+     Post one comment review whose body starts with `<!-- minbit-review sha=<head sha> -->`, and
+     skip a head that already has that marker. At most one fallback review per run, never on a PR
+     this run opened. The review is **advisory**: it does not count as auto-merge evidence
+     (MB-028), so such a PR still waits for CodeRabbit, Sourcery or the maintainer.
 
    Precedence when reviewers disagree: maintainer > ADRs and CLAUDE.md > CI > MinBit reviewer role >
    CodeRabbit/Copilot (advisory).
