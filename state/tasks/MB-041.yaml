@@ -1,0 +1,10 @@
+id: MB-041
+title: 'MinBit GitHub App identity: auto-merge, agent pushes, comments and reviews use a MinBit App token, so merges fire push workflows and agent posts are not the maintainer''s. After MB-038; needs a one-time App setup and secret from the maintainer'
+role: builder
+status: queued
+priority: 2
+milestone: live
+depends_on:
+- MB-038
+labels:
+- needs-human:security
