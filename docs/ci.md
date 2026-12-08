@@ -53,10 +53,11 @@ is out of quota), the PR waits; comment `@coderabbitai review` later or merge it
 | Sourcery | free Open Source plan (public repos; 250k diff characters per developer per 7 days) | advisory second reviewer, not a required check |
 
 To save CodeRabbit's quota, [`.coderabbit.yaml`](../.coderabbit.yaml) (MB-024) leaves
-`state/tasks/**` and `state/ledger/**` out of its reviews and skips drafts. A PR that only touches
-those files ends with "Skipped - No files to review": the check concludes `skipped`, which passes
-the required check, but it is not review evidence, so such a PR auto-merges only after a Sourcery
-review. Mixed PRs are still reviewed (without the state files). Don't add title-keyword or
+`state/ledger/**` out of its reviews and skips drafts. A PR that only touches ledger files ends
+with "Skipped - No files to review": the check concludes `skipped`, which passes the required
+check, but it is not review evidence, so such a PR auto-merges only after a Sourcery review. Task
+files (`state/tasks/**`) are always reviewed, because they steer agents. Mixed PRs are reviewed
+without the ledger files. Don't add title-keyword or
 username skips: CodeRabbit skips those silently and may post no check at all, which would block
 the PR.
 
