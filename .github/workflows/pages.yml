@@ -18,6 +18,13 @@ on:
 permissions:
   contents: read
 
+# One queue for everything that can deploy (push, schedule, dispatch): runs never overlap, a newer
+# pending run replaces an older pending one, so an older commit cannot publish over a newer one.
+# Each PR gets its own queue and never waits on a deployment.
+concurrency:
+  group: pages-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'main' }}
+  cancel-in-progress: false
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -31,36 +38,38 @@ jobs:
       - name: Links, anchors, diagram text, brand colours, logos and labels match the repo
         run: python3 scripts/check-site.py
 
-  deploy:
-    # Never from pull requests: only what is on main gets published.
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: check
+  # Builds the page on every run, PRs included, so a marker minbit site rejects fails the PR, not
+  # the deploy. Holds no deployment permission: build tools and cargo never see the Pages token.
+  build:
     runs-on: ubuntu-latest
-    # Only deployments share this group, so a PR run can never replace a pending deployment.
-    concurrency:
-      group: pages-deploy
-      cancel-in-progress: false
-    # Job-level permissions replace the workflow-level ones: checkout still needs contents: read.
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: core
-      # Fails, and deploys nothing, on an unknown, missing or unclosed marker in site/.
+      # Fails, and so deploys nothing, on an unknown, missing or unclosed marker in site/.
       - name: Fill the generated blocks from state/ (minbit site)
         working-directory: core
         run: cargo run -q -- site --out "$RUNNER_TEMP/site"
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
         with:
           path: ${{ runner.temp }}/site
+
+  deploy:
+    # Never from pull requests: only what is on main gets published.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    # Only the two first-party Pages actions run here; no checkout, no build code.
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v5
       - id: deployment
         uses: actions/deploy-pages@v4

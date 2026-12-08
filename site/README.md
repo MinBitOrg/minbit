@@ -91,7 +91,9 @@ MB-035 build them (milestone `live`).
   sections or claims, removed caveats, look and brand changes, and changes to the generator's
   output or to the deploy carry `needs-human:release`. When unsure, label.
   Since MB-030, `pages.yml` deploys on every push to `main` (no path filter) and daily at
-  05:17 UTC, so a state-only merge updates the generated blocks within minutes.
+  05:17 UTC. Known gap: a merge done by `automerge.yml` (as `github-actions[bot]`) triggers no
+  `push` run, as GitHub suppresses events from `GITHUB_TOKEN`; those changes appear at the next
+  human merge, manual run or the daily run.
 
 ### Docs published with the site
 
