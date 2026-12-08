@@ -35,7 +35,8 @@ status with the same name posted by anything else does not satisfy it.
 3. change none of the [ADR-0018](adr/0018-site-change-approval.md) paths (MB-036): `brand/**`,
    `site/styles.css`, `site/main.js`, `site/assets/**`, `.github/workflows/pages.yml`, the site
    generator `core/src/site.rs` or `state/roadmap.yaml` (old or new path of a rename). Such a PR
-   counts as labelled `needs-human:release` whatever its labels say; if the file list cannot be
+   counts as labelled `needs-human:release` whatever its labels say, and so does a PR whose file
+   list is incomplete (over GitHub's 3000-file cap); if the file list cannot be
    read, the gate fails closed;
 4. target a `main` that requires `automerge-gate`.
 
