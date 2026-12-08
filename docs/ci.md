@@ -46,3 +46,20 @@ reviewer > AI reviewers). Backup and monitoring work: MB-024 to MB-027 in `state
 
 Adding, renaming or removing a CI job means updating this table **and** the ruleset; a required
 check that never reports blocks every PR. Changes to the merge gate itself are `needs-human:security`.
+
+## Proposed: make the site check required (MB-032)
+
+**Status: proposed, not applied.** The `check` job in [`pages.yml`](../.github/workflows/pages.yml)
+runs `scripts/check-site.py` (and its tests) on every PR, with no path filter, so it always reports.
+Today it is advisory: a PR that renames a file the explainer cites, or lets the site's colours,
+logos or the six labels drift from `brand/` and `state/workspace.yaml`, can still merge.
+
+Proposal for the maintainer (it changes the ruleset, so only you can apply it):
+
+1. Rename the job from `check` to `site`, so the required context is unambiguous, and change
+   `deploy`'s `needs: check` to `needs: site` in the same edit.
+2. Add `{"context": "site", "integration_id": 15368}` to `.github/rulesets/main.json` and add a
+   `site` row to the table above, in one `needs-human:security` PR; then re-apply the ruleset.
+
+Cost: none (standard-library Python, a few seconds). Risk: a PR touching nothing on the site can
+fail if `main` already drifted; fix `main` first, which is the point of the check.

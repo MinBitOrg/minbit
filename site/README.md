@@ -2,7 +2,8 @@
 
 One static page (plain HTML, CSS, JS; no build step, no external requests), live at
 <https://minbitorg.github.io/minbit/>, published by [`.github/workflows/pages.yml`](../.github/workflows/pages.yml).
-Preview: `python3 -m http.server -d site`. Check: `python3 scripts/check-site.py`.
+Preview: `python3 -m http.server -d site`. Check: `python3 scripts/check-site.py`
+(`--cited` lists the repo files the page links to).
 
 ## Rules for anyone (agent or human) editing it
 
