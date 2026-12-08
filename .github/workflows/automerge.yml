@@ -80,6 +80,35 @@ jobs:
             -f status=in_progress --jq .id)
           echo "check-id=$CHECK_ID" >> "$GITHUB_OUTPUT"
 
+      - name: Mark older running gates on this head as superseded
+        # MB-040: an older run's gate that never completed would sit `in_progress` next to
+        # this one. Best effort and never fatal: if this step fails, the gate job must still
+        # succeed so `decide` completes this run's own check.
+        if: steps.create.outputs.check-id != ''
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ steps.resolve.outputs.head-sha }}
+          CHECK_ID: ${{ steps.create.outputs.check-id }}
+        run: |
+          case "$CHECK_ID" in ''|*[!0-9]*) echo "Unexpected check id: $CHECK_ID"; exit 0 ;; esac
+          # Only gates this workflow created (GitHub Actions, app 15368), older than ours.
+          if ! OLD=$(gh api --paginate \
+              "repos/$REPO/commits/$HEAD_SHA/check-runs?check_name=automerge-gate&status=in_progress&filter=all&per_page=100" \
+              --jq ".check_runs[] | select(.app.id == 15368 and .id < $CHECK_ID) | .id"); then
+            echo "::warning::Could not list older automerge-gate checks on $HEAD_SHA"
+            exit 0
+          fi
+          for id in $OLD; do
+            gh api --method PATCH "repos/$REPO/check-runs/$id" \
+              -f status=completed -f conclusion=cancelled \
+              -f "output[title]=Superseded" \
+              -f "output[summary]=Superseded by automerge-gate check $CHECK_ID on the same head commit." \
+              > /dev/null && echo "Marked automerge-gate $id as superseded by $CHECK_ID" ||
+              echo "::warning::Could not mark automerge-gate $id as superseded"
+          done
+
   decide:
     needs: gate
     if: needs.gate.outputs.check-id != ''
@@ -120,6 +149,43 @@ jobs:
              ! echo "$INFO" | jq -e '.headRefName | startswith("agent/")' > /dev/null; then
             echo "Not a same-repo, ready agent/* PR: auto-merge is not managed here"
             exit 0
+          fi
+          # MB-040: a task PR (branch agent/MB-NNN-*) inherits its task's needs-human:* labels.
+          # The task file is read on main and on the PR head; a label in either one is copied
+          # (adding an escalation only fails safe). Only the six known labels are accepted.
+          TASK=$(echo "$INFO" | jq -r '.headRefName | capture("^agent/(?<id>MB-[0-9]+)(-|$)").id // empty')
+          if [ -n "$TASK" ]; then
+            WANT=""
+            for ref in main "$HEAD_SHA"; do
+              if ! BODY=$(gh api "repos/$REPO/contents/state/tasks/$TASK.yaml?ref=$ref" --jq .content 2> "$RUNNER_TEMP/task-err"); then
+                if grep -q "HTTP 404" "$RUNNER_TEMP/task-err"; then
+                  continue  # no such task file on this ref
+                fi
+                echo "::error::Could not read state/tasks/$TASK.yaml at $ref; disabling existing auto-merge"
+                disable_auto
+                exit 1
+              fi
+              # Task files are block lists (`labels:` then `- x`) or inline (`labels: [x]`).
+              WANT="$WANT $(echo "$BODY" | base64 -d | awk '
+                  /^labels:/ { f = 1; print substr($0, 8); next }
+                  f && /^[[:space:]]*- / { print; next }
+                  { f = 0 }' |
+                grep -oE 'needs-human:(dependency|licence|security|schema|spend|release)\b' || true)"
+            done
+            HAVE=$(echo "$INFO" | jq -r '.labels[].name')
+            MISSING=$(for l in $WANT; do echo "$l"; done | sort -u | grep -vxF -f <(echo "$HAVE") || true)
+            if [ -n "$MISSING" ]; then
+              for l in $MISSING; do
+                if ! gh api --method POST "repos/$REPO/issues/$PR/labels" -f "labels[]=$l" > /dev/null; then
+                  echo "::error::Could not add $l from task $TASK; disabling existing auto-merge"
+                  disable_auto
+                  exit 1
+                fi
+              done
+              echo "Copied task $TASK labels: $(echo $MISSING): disabling auto-merge"
+              disable_auto
+              exit 0
+            fi
           fi
           # Escalations revoke auto-merge independently of ruleset availability.
           if echo "$INFO" | jq -e '[.labels[].name | select(startswith("needs-human:"))] | length > 0' > /dev/null; then
@@ -180,6 +246,12 @@ jobs:
           CHECK_ID: ${{ needs.gate.outputs.check-id }}
           RESULT: ${{ job.status }}
         run: |
+          # A newer run on the same head may have marked this gate superseded (MB-040):
+          # leave it completed rather than overwrite the newer run's bookkeeping.
+          if [ "$(gh api "repos/$REPO/check-runs/$CHECK_ID" --jq .status || true)" = completed ]; then
+            echo "automerge-gate $CHECK_ID was already completed (superseded); leaving it"
+            exit 0
+          fi
           conclusion=failure
           if [ "$RESULT" = success ]; then
             conclusion=success
