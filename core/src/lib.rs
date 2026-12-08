@@ -332,6 +332,22 @@ pub struct PrInfo {
     /// The PR's source branch.
     #[serde(default)]
     pub head: Option<PrHead>,
+    /// The PR's target branch and repository.
+    #[serde(default)]
+    pub base: Option<PrHead>,
+}
+
+impl PrInfo {
+    /// Whether the PR's branch lives in the repository it targets (not a fork). False when
+    /// either repository is unknown.
+    pub fn is_same_repo(&self) -> bool {
+        let name = |h: &Option<PrHead>| {
+            h.as_ref()
+                .and_then(|h| h.repo.as_ref())
+                .map(|r| r.full_name.clone())
+        };
+        matches!((name(&self.head), name(&self.base)), (Some(a), Some(b)) if a == b)
+    }
 }
 
 /// The `head` object of a GitHub pull request (only the branch name is used).
@@ -339,6 +355,15 @@ pub struct PrInfo {
 pub struct PrHead {
     #[serde(rename = "ref")]
     pub branch: String,
+    /// The repository the branch lives in (absent for a deleted fork).
+    #[serde(default)]
+    pub repo: Option<PrRepo>,
+}
+
+/// The `repo` object of a pull request's `head` or `base` (only the full name is used).
+#[derive(Debug, Clone, Deserialize)]
+pub struct PrRepo {
+    pub full_name: String,
 }
 
 impl PrInfo {
@@ -1371,6 +1396,146 @@ impl State {
     }
 }
 
+// ---------- site refresh queue (MB-033, site/README.md layer 3) ----------
+
+/// The branch the heartbeat uses to queue site refresh tasks. While a PR from it is open,
+/// [`State::queue_site_refreshes`] queues nothing, so two runs never queue the same refresh.
+pub const SITE_REFRESH_BRANCH: &str = "agent/site-refresh-queue";
+
+/// A merged pull request with the files it changed, as written by `scripts/merged-files.sh`.
+/// Extra fields are ignored.
+#[derive(Debug, Clone, Deserialize)]
+pub struct MergedFiles {
+    pub number: u64,
+    pub html_url: String,
+    pub merged_at: String,
+    /// Paths the PR changed; for a rename, both the old and the new path.
+    pub files: Vec<String>,
+}
+
+/// Parse merged-PR file lists: one array, or several arrays back to back. Empty input is an
+/// error, since it usually means the fetch failed (no merges is `[]`).
+pub fn parse_merged_files(json: &str) -> Result<Vec<MergedFiles>> {
+    let mut prs = Vec::new();
+    let mut pages = 0;
+    for page in serde_json::Deserializer::from_str(json).into_iter::<Vec<MergedFiles>>() {
+        prs.extend(page.context("parsing merged-files JSON (expected arrays of PR objects)")?);
+        pages += 1;
+    }
+    anyhow::ensure!(
+        pages > 0,
+        "merged-files JSON is empty (expected at least one array)"
+    );
+    Ok(prs)
+}
+
+/// Title of the refresh task for PR `number`; also its deduplication key.
+pub fn site_refresh_title(number: u64) -> String {
+    format!("site: refresh after #{number}")
+}
+
+/// Whether a changed file can make the page's hand-written text stale: a file the page cites
+/// (an entry of `check-site.py --cited` without a trailing `/`), or anything under `docs/`.
+/// Cited directories do not count: the page links them as places, and their contents (the
+/// ledger, task files, `site/` itself) change on almost every PR or are generated (layer 1).
+pub fn needs_site_refresh(file: &str, cited: &[String]) -> bool {
+    file.starts_with("docs/") || cited.iter().any(|c| !c.ends_with('/') && c == file)
+}
+
+/// The site refresh tasks queued by [`State::queue_site_refreshes`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SiteRefresh {
+    /// A queue PR from [`SITE_REFRESH_BRANCH`] is still open; nothing was queued.
+    QueuePrOpen(String),
+    /// New task ids with the PR each refreshes after, in PR order (may be empty).
+    Queued(Vec<(String, String)>),
+}
+
+impl State {
+    /// The next free task id: one past the highest numeric suffix in use.
+    pub fn next_task_id(&self) -> String {
+        let max = self
+            .tasks
+            .tasks
+            .iter()
+            .filter_map(|t| t.id.strip_prefix("MB-")?.parse::<u64>().ok())
+            .max()
+            .unwrap_or(0);
+        format!("MB-{:03}", max + 1)
+    }
+
+    /// Queue `site: refresh after #N` (builder, priority 3, active milestone, ADR-0018) for each
+    /// PR merged at or after `since` that changed a file for which [`needs_site_refresh`] holds,
+    /// unless a task with that title already exists in any status. Idempotent: running it twice
+    /// queues nothing new. Queues nothing while an open PR in `open_prs` comes from
+    /// [`SITE_REFRESH_BRANCH`] in this repository (not a fork). Fails without an active milestone. `cited` must not be empty (an empty list means the
+    /// `check-site.py --cited` step failed). The caller is responsible for saving.
+    pub fn queue_site_refreshes(
+        &mut self,
+        merged: &[MergedFiles],
+        cited: &[String],
+        open_prs: &[PrInfo],
+        since: DateTime<FixedOffset>,
+    ) -> Result<SiteRefresh> {
+        anyhow::ensure!(
+            !cited.is_empty(),
+            "the cited-path list is empty (did `check-site.py --cited` fail?)"
+        );
+        let Some(milestone) = self.workspace.lifecycle.milestone.clone() else {
+            bail!("no active milestone in workspace.yaml: refresh tasks need one");
+        };
+        // Only a PR from this repository counts: a fork could otherwise reuse the branch name.
+        if let Some(pr) = open_prs.iter().find(|p| {
+            p.state == "open"
+                && p.is_same_repo()
+                && p.head.as_ref().is_some_and(|h| {
+                    h.branch == SITE_REFRESH_BRANCH
+                        || h.branch.starts_with(&format!("{SITE_REFRESH_BRANCH}-"))
+                })
+        }) {
+            return Ok(SiteRefresh::QueuePrOpen(pr.html_url.clone()));
+        }
+        let mut prs: Vec<&MergedFiles> = Vec::new();
+        for pr in merged {
+            let at = DateTime::parse_from_rfc3339(&pr.merged_at).with_context(|| {
+                format!(
+                    "{}: merged_at {:?} is not RFC 3339",
+                    pr.html_url, pr.merged_at
+                )
+            })?;
+            if at >= since && pr.files.iter().any(|f| needs_site_refresh(f, cited)) {
+                prs.push(pr);
+            }
+        }
+        prs.sort_by_key(|p| p.number);
+        prs.dedup_by_key(|p| p.number);
+        let mut queued = Vec::new();
+        for pr in prs {
+            let title = site_refresh_title(pr.number);
+            if self.tasks.tasks.iter().any(|t| t.title == title) {
+                continue;
+            }
+            let id = self.next_task_id();
+            self.tasks.tasks.push(Task {
+                id: id.clone(),
+                title,
+                role: "builder".into(),
+                status: Status::Queued,
+                priority: 3,
+                milestone: Some(milestone.clone()),
+                depends_on: Vec::new(),
+                labels: Vec::new(),
+                claimed_by: None,
+                pr: None,
+                project: None,
+                adrs: vec!["ADR-0018".into()],
+            });
+            queued.push((id, pr.html_url.clone()));
+        }
+        Ok(SiteRefresh::Queued(queued))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1605,6 +1770,96 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
         assert!(entry("ok", Some("m".repeat(80))).validate().is_ok());
         assert!(entry("ok", Some("m".repeat(81))).validate().is_err());
         assert!(entry(&"s".repeat(281), None).validate().is_err());
+    }
+
+    #[test]
+    fn site_refresh_queues_cited_and_docs_changes_once() {
+        let (_tmp, mut s) = fixture();
+        let merged = parse_merged_files(
+            r#"[
+              {"number": 13, "html_url": "https://github.com/o/r/pull/13", "merged_at": "2026-12-07T10:00:00Z", "files": ["docs/ci.md"]},
+              {"number": 10, "html_url": "https://github.com/o/r/pull/10", "merged_at": "2026-12-06T10:00:00+01:00", "files": ["core/x.rs", "CLAUDE.md"]},
+              {"number": 11, "html_url": "https://github.com/o/r/pull/11", "merged_at": "2026-12-07T10:00:00Z", "files": ["state/ledger/a.json", "site/index.html"]},
+              {"number": 12, "html_url": "https://github.com/o/r/pull/12", "merged_at": "2026-11-20T10:00:00Z", "files": ["docs/adr/0001-x.md"]}
+            ]"#,
+        )
+        .unwrap();
+        let cited: Vec<String> = ["CLAUDE.md", "state/", "site/"].map(String::from).to_vec();
+        let since = DateTime::parse_from_rfc3339("2026-12-01T00:00:00Z").unwrap();
+
+        let got = s.queue_site_refreshes(&merged, &cited, &[], since).unwrap();
+        assert_eq!(
+            got,
+            SiteRefresh::Queued(vec![
+                ("MB-004".into(), "https://github.com/o/r/pull/10".into()),
+                ("MB-005".into(), "https://github.com/o/r/pull/13".into()),
+            ]),
+            "cited file and docs/ count; cited directories and old merges do not"
+        );
+        let t = s.tasks.tasks.iter().find(|t| t.id == "MB-004").unwrap();
+        assert_eq!(t.title, "site: refresh after #10");
+        assert_eq!(
+            (t.role.as_str(), t.status, t.priority),
+            ("builder", Status::Queued, 3)
+        );
+        assert_eq!(t.milestone.as_deref(), Some("m1"));
+        assert_eq!(t.adrs, vec!["ADR-0018".to_string()]);
+
+        // Saved and reloaded: a second run queues nothing, whatever the tasks' status.
+        s.save().unwrap();
+        let adr_dir = s.dir.parent().unwrap().join("docs/adr");
+        fs::create_dir_all(&adr_dir).unwrap();
+        fs::write(adr_dir.join("0018-site-change-approval.md"), "# ADR-0018\n").unwrap();
+        let mut s = State::load(&s.dir).unwrap();
+        assert!(s.validate().is_empty(), "{:?}", s.validate());
+        s.set_status("MB-004", Status::Done, None).unwrap();
+        let again = s.queue_site_refreshes(&merged, &cited, &[], since).unwrap();
+        assert_eq!(again, SiteRefresh::Queued(vec![]));
+    }
+
+    #[test]
+    fn site_refresh_waits_for_open_queue_pr_and_rejects_bad_input() {
+        let (_tmp, mut s) = fixture();
+        let merged = parse_merged_files(
+            r#"[{"number": 1, "html_url": "u1", "merged_at": "2026-12-07T10:00:00Z", "files": ["docs/a.md"]}]"#,
+        )
+        .unwrap();
+        let cited = vec!["README.md".to_string()];
+        let since = DateTime::parse_from_rfc3339("2026-12-01T00:00:00Z").unwrap();
+        let repo = r#""repo":{"full_name":"o/r"}"#;
+        let open = parse_prs(&format!(
+            r#"[{{"html_url":"u9","state":"open","head":{{"ref":"agent/site-refresh-queue",{repo}}},"base":{{"ref":"main",{repo}}}}}]"#
+        ))
+        .unwrap();
+        assert_eq!(
+            s.queue_site_refreshes(&merged, &cited, &open, since)
+                .unwrap(),
+            SiteRefresh::QueuePrOpen("u9".into())
+        );
+        assert_eq!(s.tasks.tasks.len(), 3, "nothing queued");
+        // A look-alike branch, or the same branch from a fork, does not block.
+        let other = parse_prs(&format!(
+            r#"[{{"html_url":"u8","state":"open","head":{{"ref":"agent/site-refresh-queued",{repo}}},"base":{{"ref":"main",{repo}}}}},
+                {{"html_url":"u7","state":"open","head":{{"ref":"agent/site-refresh-queue","repo":{{"full_name":"x/r"}}}},"base":{{"ref":"main",{repo}}}}}]"#
+        ))
+        .unwrap();
+        assert!(matches!(
+            s.queue_site_refreshes(&merged, &cited, &other, since).unwrap(),
+            SiteRefresh::Queued(q) if q.len() == 1
+        ));
+
+        assert!(s.queue_site_refreshes(&merged, &[], &[], since).is_err());
+        let mut no_milestone = State::load(&s.dir).unwrap();
+        no_milestone.workspace.lifecycle.milestone = None;
+        assert!(no_milestone
+            .queue_site_refreshes(&merged, &cited, &[], since)
+            .is_err());
+        assert!(parse_merged_files("").is_err());
+        let bad = parse_merged_files(
+            r#"[{"number": 2, "html_url": "u2", "merged_at": "yesterday", "files": []}]"#,
+        )
+        .unwrap();
+        assert!(s.queue_site_refreshes(&bad, &cited, &[], since).is_err());
     }
 
     #[test]

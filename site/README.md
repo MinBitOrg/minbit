@@ -80,7 +80,10 @@ MB-035 build them (milestone `live`).
 - **Queueing refresh tasks is idempotent.** Each heartbeat looks at PRs merged in the last 7 days
   that changed a cited file or `docs/`, also when they touched `site/` (the builder may conclude
   nothing needs changing), and queues `site: refresh after #N` only if no task with that title
-  exists. A crashed or overlapping run therefore neither loses nor duplicates work.
+  exists. A crashed or overlapping run therefore neither loses nor duplicates work. "Cited" means
+  a file the page links to (`check-site.py --cited`); cited directories such as `state/` do not
+  count. The command is `minbit site-refresh` with `scripts/merged-files.sh`; while its PR (branch
+  `agent/site-refresh-queue`) is open, nothing more is queued ([heartbeat prompt](../genesis/heartbeat-prompt.md), step 4).
 - **A doc refresh task** changes only the sections whose sources changed, keeps every claim
   linked, separates what exists from what is planned, and updates the dates it touches.
 - **The weekly audit** reads the page top to bottom on a 360 px screen, checks each claim against
