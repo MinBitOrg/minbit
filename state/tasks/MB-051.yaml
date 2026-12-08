@@ -1,0 +1,11 @@
+id: MB-051
+title: 'site: needs-human:release row omits public-site changes beyond a factual refresh (CLAUDE.md, ADR-0018)'
+role: builder
+status: queued
+priority: 3
+milestone: live
+depends_on: []
+labels:
+- needs-human:release
+adrs:
+- ADR-0018
