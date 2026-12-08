@@ -1,9 +1,12 @@
 id: MB-024
 title: 'CodeRabbit config (.coderabbit.yaml): skip reviews of state-only PRs and drafts to save quota; a skipped PR must still get a passing CodeRabbit status (required check)'
 role: builder
-status: queued
+status: in_review
 priority: 2
 milestone: live
 depends_on:
 - MB-028
-labels: []
+labels:
+- needs-human:security
+claimed_by: https://claude.ai/code/session_01HiwMvrw8fy7HX6kDjjqduv
+pr: https://github.com/MinBitOrg/minbit/pull/88
