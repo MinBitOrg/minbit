@@ -1,7 +1,7 @@
 id: MB-026
 title: 'Review fallback: when an agent PR has no completed CodeRabbit or Sourcery review, the heartbeat reviews it with roles/reviewer.md (advisory, no extra secret)'
 role: builder
-status: in_review
+status: done
 priority: 3
 milestone: live
 depends_on:
