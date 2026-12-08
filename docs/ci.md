@@ -52,6 +52,14 @@ is out of quota), the PR waits; comment `@coderabbitai review` later or merge it
 | CodeRabbit | free OSS (about 1 PR review per hour at our star count; every push counts) | required check `CodeRabbit`. A rate-limited review **passes** the check, so the PR is not reviewed |
 | Sourcery | free Open Source plan (public repos; 250k diff characters per developer per 7 days) | advisory second reviewer, not a required check |
 
+To save CodeRabbit's quota, [`.coderabbit.yaml`](../.coderabbit.yaml) (MB-024) leaves
+`state/tasks/**` and `state/ledger/**` out of its reviews and skips drafts. A PR that only touches
+those files ends with "Skipped - No files to review": the check concludes `skipped`, which passes
+the required check, but it is not review evidence, so such a PR auto-merges only after a Sourcery
+review. Mixed PRs are still reviewed (without the state files). Don't add title-keyword or
+username skips: CodeRabbit skips those silently and may post no check at all, which would block
+the PR.
+
 A green `CodeRabbit` check therefore means "CodeRabbit ran or was rate-limited", not "reviewed". Sourcery
 coverage shows only in its own `Sourcery review` check and comments. Since MB-028, auto-merge needs a
 real review from one of them (see [Auto-merge](#auto-merge)); the required check alone is not enough.
