@@ -1,18 +1,29 @@
 name: pages
 
-# Publishes the static explainer in site/ to GitHub Pages.
+# Publishes the explainer to GitHub Pages: a copy of site/ with its generated blocks filled from
+# state/ by `minbit site` (site/README.md, layer 1). The generated output is never committed.
 # One-time human step: Settings → Pages → Source: "GitHub Actions".
 
 on:
+  # Every push to main, with no path filter: a state-only merge changes the generated blocks too.
   push:
     branches: [main]
-    paths: ["site/**", "scripts/check-site.py", ".github/workflows/pages.yml"]
   # Every PR: renaming or deleting any file the page cites must fail the link check.
   pull_request:
+  # Daily, so the page stays current even on days nothing merges (06:17 Europe/Brussels in winter).
+  schedule:
+    - cron: "17 5 * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
+
+# One queue for everything that can deploy (push, schedule, dispatch): runs never overlap, a newer
+# pending run replaces an older pending one, so an older commit cannot publish over a newer one.
+# Each PR, and a manual run on any other branch, gets its own queue and never displaces a main run.
+concurrency:
+  group: pages-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref == 'refs/heads/main' && 'main' || github.ref }}
+  cancel-in-progress: false
 
 jobs:
   check:
@@ -27,28 +38,38 @@ jobs:
       - name: Links, anchors, diagram text, brand colours, logos and labels match the repo
         run: python3 scripts/check-site.py
 
+  # Builds the page on every run, PRs included, so a marker minbit site rejects fails the PR, not
+  # the deploy. Holds no deployment permission: build tools and cargo never see the Pages token.
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+      # Fails, and so deploys nothing, on an unknown, missing or unclosed marker in site/.
+      - name: Fill the generated blocks from state/ (minbit site)
+        working-directory: core
+        run: cargo run -q -- site --out "$RUNNER_TEMP/site"
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/site
+
   deploy:
     # Never from pull requests: only what is on main gets published.
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: check
+    needs: [check, build]
     runs-on: ubuntu-latest
-    # Only deployments share this group, so a PR run can never replace a pending deployment.
-    concurrency:
-      group: pages-deploy
-      cancel-in-progress: false
-    # Job-level permissions replace the workflow-level ones: checkout still needs contents: read.
+    # Only the two first-party Pages actions run here; no checkout, no build code.
     permissions:
-      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
       - id: deployment
         uses: actions/deploy-pages@v4

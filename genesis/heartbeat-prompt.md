@@ -59,6 +59,16 @@ default branch.
    branch. If it prints `until-done complete; workspace stopped`, also commit `state/workspace.yaml`
    and follow the exit-4 procedure in step 4. Do not run the planner.
 
+   **Redeploy the site after bot merges.** A merge by `automerge.yml` (as `github-actions[bot]`)
+   starts no `push` run, so `pages.yml` does not deploy it. If no `pages.yml` run exists for the
+   current `main` commit, dispatch one (once per run; if a run exists but failed, report it in the
+   digest instead of dispatching again):
+   ```
+   sha=$(gh api repos/MinBitOrg/minbit/commits/main --jq .sha)
+   n=$(gh api "repos/MinBitOrg/minbit/actions/workflows/pages.yml/runs?branch=main&head_sha=$sha&per_page=1" --jq .total_count)
+   [ "$n" = 0 ] && gh api -X POST repos/MinBitOrg/minbit/actions/workflows/pages.yml/dispatches -f ref=main
+   ```
+
 4. **Pick a task.**
    - **WIP limit:** if 5 or more `agent/*` PRs are open, do **not** start a new task; go to step 6.
    - Otherwise fetch the open PRs to a file and stop the run if that fails:
