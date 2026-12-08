@@ -8,7 +8,7 @@ The same steps are meant to be reproducible elsewhere; host-specific parts are m
 
 - [ ] Repository exists, `main` protected, CI green on `main`.
 - [ ] Labels synced (`scripts/sync-labels.sh`), auto-merge enabled in repo settings.
-- [ ] AI reviewers installed on the repo (CodeRabbit, Copilot code review) — free on public repos.
+- [ ] AI reviewers installed on the repo (CodeRabbit, Sourcery; optionally Copilot code review) — free on public repos.
 - [ ] `state/workspace.yaml` initialised; `minbit status` runs.
 - [ ] Issues mirror `state/tasks/` (`scripts/sync-issues.py`; kept in sync by the `issues-sync` workflow).
 - [ ] Heartbeat scheduled *(Claude: scheduled task using [`heartbeat-prompt.md`](heartbeat-prompt.md))*.
@@ -24,7 +24,9 @@ The same steps are meant to be reproducible elsewhere; host-specific parts are m
    It requires a PR plus the `rust`, `state`, `portal`, `CodeRabbit` and `automerge-gate` checks
    ([docs/ci.md](../docs/ci.md)). Without it, the automerge
    workflow refuses to run (an earlier PR was merged before CI and review finished).
-4. Install CodeRabbit and enable Copilot code review on the repo.
+4. Install CodeRabbit and Sourcery on the repo (optionally Copilot code review). Auto-merge needs a
+   completed CodeRabbit **or** Sourcery review ([docs/ci.md](../docs/ci.md#auto-merge)); a Copilot
+   review does not count.
 5. Run `scripts/sync-labels.sh` and `python3 scripts/sync-issues.py` (needs `gh auth login`; creates milestones, labels and issues).
 6. *(Claude)* In the "AI workspace" Project, start a Claude Code session on the repo with
    [`genesis-prompt.md`](genesis-prompt.md). It verifies the checklist above and fixes what it can.

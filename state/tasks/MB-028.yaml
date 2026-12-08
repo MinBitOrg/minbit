@@ -1,9 +1,11 @@
 id: MB-028
 title: 'Automerge gate fails closed: an agent PR auto-merges only if CodeRabbit actually reviewed it or another AI review (Sourcery) succeeded; rate-limited alone is not enough'
 role: builder
-status: queued
+status: in_review
 priority: 1
 milestone: live
 depends_on: []
 labels:
 - needs-human:security
+claimed_by: https://claude.ai/code/session_01HiwMvqFZt1bZKuQvtfw8zP
+pr: https://github.com/MinBitOrg/minbit/pull/54
