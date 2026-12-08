@@ -93,7 +93,10 @@ MB-035 build them (milestone `live`).
   Since MB-030, `pages.yml` deploys on every push to `main` (no path filter) and daily at
   05:17 UTC. Known gap: a merge done by `automerge.yml` (as `github-actions[bot]`) triggers no
   `push` run, as GitHub suppresses events from `GITHUB_TOKEN`; those changes appear at the next
-  human merge, manual run or the daily run.
+  human merge or the daily run, unless a heartbeat dispatches `pages.yml` first: each heartbeat
+  does so when no `pages.yml` run exists for the current `main` commit
+  ([heartbeat prompt](../genesis/heartbeat-prompt.md), step 3), so the delay is at most one
+  heartbeat interval.
 
 ### Docs published with the site
 
