@@ -19,18 +19,19 @@ name: claude-review
 # Security: never checks out or runs PR code (the checkout is the default branch, for
 # CLAUDE.md and roles/reviewer.md). The PR text and a diff pinned to the reviewed commit
 # are fetched by this workflow into files. Claude gets only Read/Glob/Grep/Write (no shell,
-# web or GitHub tools) and writes its review to a file. A separate step posts that file as
-# one comment on that PR, and refuses if it contains a workflow credential.
+# web or GitHub tools) and writes its review to a file. Posting happens in a SEPARATE job
+# on a fresh runner that receives only that file as an artifact, so nothing Claude writes
+# elsewhere on the review runner can affect the step holding the PR-write token. That job
+# posts one comment on that PR and refuses if the text contains a workflow credential.
 
 on:
   schedule:
     - cron: "17,47 * * * *"
   workflow_dispatch:
 
-permissions:
-  contents: read
-  pull-requests: write
-  checks: read
+# Least privilege per job: the review job (where Claude runs) can only read; only the
+# separate posting job can write PR comments.
+permissions: {}
 
 concurrency:
   group: claude-review
@@ -40,6 +41,14 @@ jobs:
   review:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+    outputs:
+      run: ${{ steps.need.outputs.run }}
+      pr: ${{ steps.need.outputs.pr }}
+      marker: ${{ steps.need.outputs.marker }}
     steps:
       - name: Find one agent PR that needs a fallback review
         id: need
@@ -121,11 +130,13 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
           # --tools limits which built-in tools exist at all; --allowedTools only
-          # pre-approves. Shell, web and MCP tools are not available to Claude.
+          # pre-approves (file-path rules use Edit(path) syntax and cover Write). Shell,
+          # web and MCP tools are not available to Claude. Writes elsewhere cannot reach
+          # the posting job, which runs on a separate runner.
           claude_args: >-
             --max-turns 12
             --tools "Read,Glob,Grep,Write"
-            --allowedTools "Read,Glob,Grep,Write(.review/review.md)"
+            --allowedTools "Read,Glob,Grep,Edit(.review/review.md)"
             --disallowedTools "Bash,WebFetch,WebSearch,mcp__*"
           prompt: |
             You are the MinBit fallback reviewer. CodeRabbit was rate-limited on this
@@ -142,13 +153,35 @@ jobs:
             it short enough to read on a phone. Write the review as Markdown to
             .review/review.md and do nothing else.
 
-      - name: Post the review on that PR
+      - name: Hand only the review file to the posting job
         if: steps.need.outputs.run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: claude-review
+          path: .review/review.md
+          if-no-files-found: error
+          retention-days: 1
+
+  post:
+    needs: review
+    if: needs.review.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Receive the review file
+        uses: actions/download-artifact@v4
+        with:
+          name: claude-review
+          path: .review
+
+      - name: Post the review on that PR
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
-          PR: ${{ steps.need.outputs.pr }}
-          MARKER: ${{ steps.need.outputs.marker }}
+          PR: ${{ needs.review.outputs.pr }}
+          MARKER: ${{ needs.review.outputs.marker }}
           CLAUDE_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: |
           if [ ! -s .review/review.md ]; then
