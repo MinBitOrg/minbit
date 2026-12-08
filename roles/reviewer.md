@@ -53,3 +53,20 @@ a required check is a merge-gate change (`needs-human:security`), proposed in
   automerge workflow never merges drafts — and say so in the review.
 - Never approve your own session's PR.
 - End every comment with the Claude Code footer.
+
+## Weekly site audit (MB-033)
+
+Once a week the heartbeat runs this instead of a task (`genesis/heartbeat-prompt.md`, step 4). It
+is layer 3 of [site/README.md](../site/README.md): it checks the explainer's hand-written text, and
+**never edits the page**.
+
+1. Generate the page as it is deployed (`cd core && d=$(mktemp -d) && cargo run -q -- site --out
+   "$d/site"`) and read it top to bottom at 360 px wide (Playwright screenshot, or the HTML).
+2. Check every claim against the file it links to on `main`: still true, still linked, plain
+   language, what exists kept apart from what is planned. Check each picture still tells the truth.
+3. File each problem as a task `site: <problem>` (builder, priority 3, active milestone,
+   `adrs: [ADR-0018]`), skipping any whose title already exists. Open one PR with the task files
+   and the ledger entry (`--task site-audit`); no label, since it changes task files only.
+4. Found nothing: write the ledger entry `--task site-audit --outcome done` with a one-line
+   summary, commit it on `agent/site-audit-<YYYYMMDD>` and open the PR all the same, so the next
+   run sees the audit was done.
