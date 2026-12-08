@@ -152,9 +152,10 @@ jobs:
           fi
           # MB-040: a task PR (branch agent/MB-NNN-*) inherits its task's needs-human:* labels.
           # The task file is read on main and on the PR head; a label in either one is copied
-          # (adding an escalation only fails safe). Only the six known labels are accepted.
+          # (adding an escalation only fails safe). Labels are whole `needs-human:<a-z0-9->` names.
+          # Only for the head this run resolved: an outdated run must not add labels.
           TASK=$(echo "$INFO" | jq -r '.headRefName | capture("^agent/(?<id>MB-[0-9]+)(-|$)").id // empty')
-          if [ -n "$TASK" ]; then
+          if [ -n "$TASK" ] && [ "$(echo "$INFO" | jq -r '.headRefOid')" = "$HEAD_SHA" ]; then
             WANT=""
             for ref in main "$HEAD_SHA"; do
               if ! BODY=$(gh api "repos/$REPO/contents/state/tasks/$TASK.yaml?ref=$ref" --jq .content 2> "$RUNNER_TEMP/task-err"); then
@@ -165,12 +166,14 @@ jobs:
                 disable_auto
                 exit 1
               fi
-              # Task files are block lists (`labels:` then `- x`) or inline (`labels: [x]`).
+              # The `labels` value: the rest of its line plus every following line until the next
+              # top-level key (block list, inline or multi-line flow list; blank and comment
+              # lines included). Over-matching only adds an escalation.
               WANT="$WANT $(echo "$BODY" | base64 -d | awk '
-                  /^labels:/ { f = 1; print substr($0, 8); next }
-                  f && /^[[:space:]]*- / { print; next }
+                  /^.?labels.?[[:space:]]*:/ { f = 1; sub(/^[^:]*:/, ""); print; next }
+                  f && /^([[:space:]]|#|-|\]|$)/ { print; next }
                   { f = 0 }' |
-                grep -oE 'needs-human:(dependency|licence|security|schema|spend|release)\b' || true)"
+                grep -oE 'needs-human:[a-z0-9][a-z0-9-]*' || true)"
             done
             HAVE=$(echo "$INFO" | jq -r '.labels[].name')
             MISSING=$(for l in $WANT; do echo "$l"; done | sort -u | grep -vxF -f <(echo "$HAVE") || true)

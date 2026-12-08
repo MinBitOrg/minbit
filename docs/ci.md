@@ -49,7 +49,8 @@ Gate hygiene (MB-040):
 
 - **Task labels.** A ready PR from a branch `agent/MB-NNN-*` gets every `needs-human:*` label
   that `state/tasks/MB-NNN.yaml` lists on `main` or on the PR head, even when the agent forgot to
-  copy it; auto-merge is then disabled. Only the six known labels are copied. If the task file
+  copy it; auto-merge is then disabled. Any whole `needs-human:<a-z0-9->` name is copied, and
+  only by a run for the PR's current head. If the task file
   cannot be read (anything but "not found"), the gate fails closed. Draft PRs get the labels
   when they are marked ready.
 - **Superseded gates.** Each run marks older `automerge-gate` checks that are still
