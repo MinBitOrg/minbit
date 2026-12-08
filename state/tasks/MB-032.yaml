@@ -1,7 +1,7 @@
 id: MB-032
 title: 'check-site.py drift checks: site colours equal brand/tokens.json, site logos equal brand/logo/, the six labels equal state/workspace.yaml; add --cited to list the repo files the page cites; propose making the check job required (layer 2)'
 role: builder
-status: in_review
+status: done
 priority: 2
 milestone: live
 depends_on: []
