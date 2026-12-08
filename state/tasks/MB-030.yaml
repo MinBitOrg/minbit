@@ -1,7 +1,7 @@
 id: MB-030
 title: 'pages.yml: build core/ and deploy the output of minbit site; remove the push path filter so every push to main redeploys, and add a daily schedule (layer 1)'
 role: builder
-status: queued
+status: in_review
 priority: 2
 milestone: live
 depends_on:
@@ -10,3 +10,5 @@ depends_on:
 labels:
 - needs-human:security
 - needs-human:release
+claimed_by: https://claude.ai/code/session_01HiwMvo8NUu5Tzq5kVz3jk5
+pr: https://github.com/MinBitOrg/minbit/pull/89
