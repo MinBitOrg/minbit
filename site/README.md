@@ -65,8 +65,8 @@ MB-035 build them (milestone `live`).
   `index.html`: `cli` (`minbit status` and `minbit next`), `status` (rows derived from
   `state/workspace.yaml`, the task list and the ledger; the hand-written rows below it are not
   generated), `runs` (last five ledger entries) and `roadmap` (each milestone with its definition
-  of done and task counts). The committed text between the markers is a dated fallback; from MB-030
-  the deploy will replace it (today `pages.yml` uploads `site/` as is). Generated output is never committed, so parallel agent PRs cannot conflict on it.
+  of done and task counts). The committed text between the markers is a dated fallback; the deploy
+  replaces it (`pages.yml` runs `minbit site` and uploads its output, MB-030). Generated output is never committed, so parallel agent PRs cannot conflict on it.
 - **The generator** is `minbit site --out <dir>` (`core/src/site.rs`): it copies `site/` to a new
   or empty directory and fills the blocks there; `site/` itself is never changed. It fails, and
   writes nothing, on a marker it does not know, a block without a marker, or an unclosed marker.
@@ -90,9 +90,8 @@ MB-035 build them (milestone `live`).
   factual refreshes of existing claims and meaning-neutral fixes merge like any agent PR. New
   sections or claims, removed caveats, look and brand changes, and changes to the generator's
   output or to the deploy carry `needs-human:release`. When unsure, label.
-  Not live yet: until MB-030 lands, `pages.yml` deploys only on changes to `site/` and uploads
-  `site/` as is, so a state-only merge does not update the page and generated content is not
-  published.
+  Since MB-030, `pages.yml` deploys on every push to `main` (no path filter) and daily at
+  05:17 UTC, so a state-only merge updates the generated blocks within minutes.
 
 ### Docs published with the site
 
@@ -107,6 +106,6 @@ packages v5.3.0), under the SIL Open Font License 1.1; licence texts sit next to
 self-hosted so the page makes no request to any other site.
 
 The fallbacks in the generated blocks (terminal sample, roadmap, part of the "Live today" table)
-are hand-written, dated snapshots (last: 7 December 2026). `minbit site` (MB-029) can generate
-them from `state/`, but until MB-030 the deploy publishes `site/` as is, so the fallbacks are what
-the public page shows.
+are hand-written, dated snapshots (last: 7 December 2026). Since MB-030 the deploy replaces them with
+output generated from `state/` by `minbit site`, so the fallbacks show only in a local preview of
+`site/` as is.
