@@ -5,10 +5,10 @@
 
 ## Answer
 
-CodeRabbit and Sourcery are still the only free reviewers we can use **today** at 0 stars.
-One new candidate is worth connecting: **Gemini Code Assist for GitHub** (free, no star threshold,
-public and private repos). Qodo and Greptile have free open-source programs but need 50 / 200
-stars. Copilot code review is not free. Recommendation: the maintainer installs Gemini Code
+CodeRabbit and Sourcery are the only free reviewers **installed** today. One more is eligible at
+our 0 stars but not installed: **Gemini Code Assist for GitHub** (free, no star threshold, public
+and private repos), worth connecting. Greptile and Qodo have free open-source programs but need
+50 and 200 stars respectively. Copilot code review is not free. Recommendation: the maintainer installs Gemini Code
 Assist on `MinBitOrg/minbit` as an **advisory** third reviewer; making it merge-gate evidence is a
 separate `needs-human:security` change to `automerge.yml` (MB-028 allowlist).
 
