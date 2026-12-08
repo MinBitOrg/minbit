@@ -1,0 +1,1 @@
+{"ts":"2026-12-08T19:22:12+01:00","task":"MB-040","outcome":"pr_opened","summary":"Gate copies task needs-human labels onto PRs and supersedes stale in-progress gates; PR #96 (needs-human:security)","model":"claude-opus-5-5","usage_estimate":"medium"}

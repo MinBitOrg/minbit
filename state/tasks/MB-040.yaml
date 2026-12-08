@@ -1,10 +1,11 @@
 id: MB-040
 title: 'Gate hygiene (follow-up to #54 review): the automerge gate marks older in-progress automerge-gate checks on the same head as superseded; PRs automatically inherit their task''s needs-human:* labels (an agent PR for a labelled task missed its label)'
 role: builder
-status: in_progress
+status: in_review
 priority: 2
 milestone: live
 depends_on: []
 labels:
 - needs-human:security
 claimed_by: https://claude.ai/code/session_01HiwMvr5sG74tMxJ6KDRL5L
+pr: https://github.com/MinBitOrg/minbit/pull/96
