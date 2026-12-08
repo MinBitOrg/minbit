@@ -2,9 +2,10 @@ use anyhow::{bail, Context, Result};
 use chrono::{DateTime, Duration, Local};
 use clap::{Parser, Subcommand, ValueEnum};
 use minbit::{
-    find_state_dir, now, parse_merged_prs, parse_prs, LedgerEntry, Mode, Outcome, State, Status,
-    UsageEstimate,
+    find_state_dir, now, parse_merged_files, parse_merged_prs, parse_prs, LedgerEntry, Mode,
+    Outcome, SiteRefresh, State, Status, UsageEstimate,
 };
+use std::fs;
 use std::io::Read;
 use std::path::PathBuf;
 
@@ -114,6 +115,30 @@ enum Cmd {
         /// Site directory to copy (default: site/ next to the state directory)
         #[arg(long)]
         src: Option<PathBuf>,
+    },
+    /// Queue `site: refresh after #N` for recent merged PRs that changed a file the site cites
+    /// or `docs/` (MB-033; idempotent: deduplicated by title)
+    SiteRefresh {
+        /// JSON of merged PRs with their changed files (from `scripts/merged-files.sh`)
+        #[arg(long)]
+        merged: PathBuf,
+        /// File with the cited paths, one per line (`python3 scripts/check-site.py --cited`)
+        #[arg(long)]
+        cited: PathBuf,
+        /// File with open-PR JSON ("-" for stdin): nothing is queued while a PR from
+        /// `agent/site-refresh-queue` is open
+        #[arg(long)]
+        prs: String,
+        /// Only PRs merged in this many days, ending now
+        #[arg(long, default_value_t = 7)]
+        days: i64,
+        /// Ignore PRs merged before this RFC 3339 time, even inside the --days window (where
+        /// tracking started, so the first runs do not queue an old backlog)
+        #[arg(long)]
+        not_before: Option<String>,
+        /// Print what would be queued without writing state
+        #[arg(long)]
+        dry_run: bool,
     },
     /// Check the state files for structural problems (exit code 1 if any)
     Validate,
@@ -361,6 +386,56 @@ fn main() -> Result<()> {
             };
             let ledger = state.read_ledger()?;
             print!("{}", state.usage_summary(&ledger, since));
+        }
+        Cmd::SiteRefresh {
+            merged,
+            cited,
+            prs,
+            days,
+            not_before,
+            dry_run,
+        } => {
+            if days <= 0 {
+                bail!("--days must be positive");
+            }
+            let mut since = Duration::try_days(days)
+                .and_then(|d| Local::now().checked_sub_signed(d))
+                .context("--days is out of range")?
+                .fixed_offset();
+            if let Some(nb) = not_before {
+                let nb = DateTime::parse_from_rfc3339(&nb)
+                    .with_context(|| format!("--not-before {nb:?} is not RFC 3339"))?;
+                since = since.max(nb);
+            }
+            let merged = parse_merged_files(
+                &fs::read_to_string(&merged)
+                    .with_context(|| format!("reading {}", merged.display()))?,
+            )?;
+            let cited: Vec<String> = fs::read_to_string(&cited)
+                .with_context(|| format!("reading {}", cited.display()))?
+                .lines()
+                .map(str::trim)
+                .filter(|l| !l.is_empty())
+                .map(String::from)
+                .collect();
+            let json = read_input(&prs)?;
+            if json.trim().is_empty() {
+                bail!("--prs {prs}: no PR JSON (did the PR fetch fail? an empty list is `[]`)");
+            }
+            match state.queue_site_refreshes(&merged, &cited, &parse_prs(&json)?, since)? {
+                SiteRefresh::QueuePrOpen(url) => {
+                    println!("a site refresh queue PR is still open ({url}); nothing queued")
+                }
+                SiteRefresh::Queued(q) if q.is_empty() => println!("no site refresh to queue"),
+                SiteRefresh::Queued(q) => {
+                    for (id, pr) in &q {
+                        println!("{id} queued: site refresh after {pr}");
+                    }
+                    if !dry_run {
+                        state.save()?;
+                    }
+                }
+            }
         }
         Cmd::Reconcile { prs, dry_run } => {
             let json = read_input(&prs)?;
