@@ -32,7 +32,12 @@ status with the same name posted by anything else does not satisfy it.
    "Result: Success - Review completed", or the `Sourcery review` check (app `48477`) concluded
    `success` with "Sourcery completed the review …". Only these exact completed-review summaries
    count: a rate-limited CodeRabbit run (`neutral`), a skipped or pending run, or Copilot does not;
-3. target a `main` that requires `automerge-gate`.
+3. change none of the [ADR-0018](adr/0018-site-change-approval.md) paths (MB-036): `brand/**`,
+   `site/styles.css`, `site/main.js`, `site/assets/**`, `.github/workflows/pages.yml`, the site
+   generator `core/src/site.rs` or `state/roadmap.yaml` (old or new path of a rename). Such a PR
+   counts as labelled `needs-human:release` whatever its labels say; if the file list cannot be
+   read, the gate fails closed;
+4. target a `main` that requires `automerge-gate`.
 
 GitHub then merges once every check above is green. Labeled PRs wait for the maintainer (see
 [CLAUDE.md §3](../CLAUDE.md)).
