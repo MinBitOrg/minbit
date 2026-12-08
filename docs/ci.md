@@ -53,6 +53,15 @@ is out of quota), the PR waits; comment `@coderabbitai review` later or merge it
 | Sourcery | free Open Source plan (public repos; 250k diff characters per developer per 7 days) | advisory second reviewer, not a required check |
 | MinBit reviewer (fallback, MB-026) | the heartbeat's own Claude subscription (no extra secret or workflow) | The heartbeat run plays [`roles/reviewer.md`](../roles/reviewer.md) on an agent PR whose current head has no completed CodeRabbit or Sourcery review: at most one per run, one comment per head commit (`<!-- minbit-review sha=… -->`). Advisory, **not** merge-gate evidence. See [heartbeat step 2](../genesis/heartbeat-prompt.md) |
 
+To save CodeRabbit's quota, [`.coderabbit.yaml`](../.coderabbit.yaml) (MB-024) leaves
+`state/ledger/**` out of its reviews and skips drafts. A PR that only touches ledger files ends
+with "Skipped - No files to review": the check concludes `skipped`, which passes the required
+check, but it is not review evidence, so such a PR auto-merges only after a Sourcery review. Task
+files (`state/tasks/**`) are always reviewed, because they steer agents. Mixed PRs are reviewed
+without the ledger files. Don't add title-keyword or
+username skips: CodeRabbit skips those silently and may post no check at all, which would block
+the PR.
+
 A green `CodeRabbit` check therefore means "CodeRabbit ran or was rate-limited", not "reviewed". Sourcery
 coverage shows only in its own `Sourcery review` check and comments. Since MB-028, auto-merge needs a
 real review from one of them (see [Auto-merge](#auto-merge)); the required check alone is not enough.

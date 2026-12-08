@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+#
+# CodeRabbit config (MB-024). Goal: spend the free-plan review quota (about one review per hour)
+# on code, not on bookkeeping. See docs/ci.md "AI reviewers".
+#
+# - Ledger-only PRs (run records in state/ledger/) have every file filtered out, so CodeRabbit
+#   ends with "Skipped - No files to review". That run concludes `skipped`, which satisfies the
+#   required `CodeRabbit` check (validated on PR #27). It is not review evidence for auto-merge
+#   (MB-028): such PRs auto-merge only after a Sourcery review, or wait for the maintainer.
+# - Task files (state/tasks/) stay reviewed: they steer what agents do (maintainer decision on
+#   #88, option b). Mixed PRs are reviewed without the ledger files.
+# - Do NOT add `ignore_title_keywords` or `ignore_usernames`: those skips are silent and may post
+#   no `CodeRabbit` check at all, which would block every matching PR on the required check.
+language: en-US
+reviews:
+  path_filters:
+    - "!state/ledger/**"
+  auto_review:
+    enabled: true
+    # Drafts are not reviewed (CodeRabbit's default, stated here on purpose). A draft cannot
+    # auto-merge; CodeRabbit reviews it when it is marked ready for review.
+    drafts: false
