@@ -7,8 +7,10 @@
 
 Recommended: **(b) one MinBit GitHub App** (the one MB-041 already plans), and the reviewer posts its
 verdict as a **`minbit-review` check run** created with that App's token, not as a GitHub approval.
-The check first counts as auto-merge evidence next to CodeRabbit and Sourcery; making it a required
-check is a later, separate ruleset change by the maintainer. Queued as **MB-059**.
+The check stays **advisory** (not auto-merge evidence) unless the maintainer says otherwise (question 2):
+the session that writes the code would hold the key that passes it. Making it a required check is a
+later, separate ruleset change by the maintainer. Queued as **MB-059**, which starts only after this
+proposal is merged, i.e. after the maintainer has answered.
 
 ## Problem (validated on `main`, 2026-12-09)
 
@@ -50,12 +52,12 @@ second reason to use a check run.
 | Task | Role | Labels | What |
 |---|---|---|---|
 | MB-041 (existing) | builder | `needs-human:security` | MinBit App: the maintainer creates it, agents use its token |
-| **MB-059** (new) | builder | `needs-human:security` | Reviewer posts `minbit-review` (success / failure + summary) with the App token; `automerge.yml` accepts it as evidence only when the check's app id is the MinBit App's |
+| **MB-059** (new, after MB-038 and MB-041) | builder | `needs-human:security` | Reviewer posts `minbit-review` (success / failure + summary) with the App token, updating one check run per head so only the latest verdict for a head exists. Advisory by default. Only if the maintainer answers "yes" to question 2: `automerge.yml` counts the latest `minbit-review` on the head as evidence when its app id is the MinBit App's, and its `check_run` filter includes that app id so a late verdict re-evaluates the PR |
 
 Making `minbit-review` a required check is a ruleset change, so maintainer-only; no task is queued for it.
 
 ## Questions for the maintainer
 
 1. **(a), (b) or (c)?** Recommended: **(b)**.
-2. Should a `minbit-review` success count as auto-merge evidence (MB-059 as written), given the
-   "identity, not trust" limit above? If not, MB-059 only posts the check, and it stays advisory.
+2. Should a `minbit-review` success count as auto-merge evidence, given the "identity, not trust"
+   limit above? Default if unanswered: **no**, MB-059 only posts the check and it stays advisory.

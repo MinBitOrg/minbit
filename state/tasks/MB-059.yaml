@@ -1,10 +1,11 @@
 id: MB-059
-title: 'Reviewer posts its verdict as a minbit-review check run with the MinBit App token; automerge.yml accepts it as evidence only from that App (MB-038 option b)'
+title: 'Reviewer posts its verdict as a minbit-review check run with the MinBit App token (advisory unless the maintainer decides otherwise on #118; MB-038 option b)'
 role: builder
 status: queued
 priority: 3
 milestone: live
 depends_on:
+- MB-038
 - MB-041
 labels:
 - needs-human:security
