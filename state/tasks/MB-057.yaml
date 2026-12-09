@@ -1,0 +1,12 @@
+id: MB-057
+title: 'site: add roles, genesis, CI and the ADR index to the "All resources" card (links to GitHub, per the MB-034 proposal)'
+role: builder
+status: queued
+priority: 3
+milestone: live
+depends_on:
+- MB-034
+labels:
+- needs-human:release
+adrs:
+- ADR-0018

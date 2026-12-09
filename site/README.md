@@ -109,7 +109,9 @@ MB-035 build them (milestone `live`).
 
 Later, the explainer links to readable versions of the repo's own docs: decisions (`docs/adr/`),
 roles, genesis and CI. Whether they are rendered as pages here or stay links to GitHub, and whether
-that needs a Markdown dependency, is a proposal task (MB-034). Until then, links to GitHub.
+that needs a Markdown dependency, is proposed in
+[docs/proposals/2026-12-09-docs-with-the-site.md](../docs/proposals/2026-12-09-docs-with-the-site.md)
+(MB-034): keep linking to GitHub for now.
 
 ## Third-party files
 
