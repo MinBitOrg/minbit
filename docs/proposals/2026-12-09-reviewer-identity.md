@@ -55,6 +55,9 @@ second reason to use a check run.
 | **MB-059** (new, after MB-038 and MB-041) | builder | `needs-human:security` | Reviewer posts `minbit-review` (success / failure + summary) with the App token, updating one check run per head so only the latest verdict for a head exists. Advisory by default. Only if the maintainer answers "yes" to question 2: `automerge.yml` counts the latest `minbit-review` on the head as evidence when its app id is the MinBit App's, and its `check_run` filter includes that app id so a late verdict re-evaluates the PR |
 
 Making `minbit-review` a required check is a ruleset change, so maintainer-only; no task is queued for it.
+Before that change, every PR the ruleset covers must get a `minbit-review` verdict: today the fallback
+review skips PRs that CodeRabbit or Sourcery already reviewed, so a required check would block them.
+That needs its own plan (review every PR, or post a neutral verdict when another reviewer passed).
 
 ## Questions for the maintainer
 

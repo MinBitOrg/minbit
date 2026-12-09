@@ -1,5 +1,8 @@
+# Scope: docs/proposals/2026-12-09-reviewer-identity.md ("Plan" row) and the maintainer's answers on #118.
+# First check those answers: if option (b) was not chosen, do not build; set this task to cancelled
+# (or replan it) and stop. If question 2 is unanswered or "no", the check stays advisory.
 id: MB-059
-title: 'Reviewer posts its verdict as a minbit-review check run with the MinBit App token (advisory unless the maintainer decides otherwise on #118; MB-038 option b)'
+title: 'Reviewer posts its verdict as one minbit-review check run per head with the MinBit App token, only if the maintainer chose (b) on #118; advisory unless they said yes to question 2 (scope: docs/proposals/2026-12-09-reviewer-identity.md)'
 role: builder
 status: queued
 priority: 3
