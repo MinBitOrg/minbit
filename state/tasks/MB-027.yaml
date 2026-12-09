@@ -1,8 +1,10 @@
 id: MB-027
 title: 'Research: free AI PR reviewers for public repos (availability, limits, eligibility); docs/research note with a re-check date; propose any new one to connect'
 role: researcher
-status: queued
+status: in_review
 priority: 3
 milestone: live
 depends_on: []
 labels: []
+claimed_by: https://claude.ai/code/session_01HiwMvrwPoSjhBaDQFDsRWP
+pr: https://github.com/MinBitOrg/minbit/pull/109
