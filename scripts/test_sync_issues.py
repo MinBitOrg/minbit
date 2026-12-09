@@ -36,9 +36,13 @@ class TaskIdOf(unittest.TestCase):
 
 class Orphans(unittest.TestCase):
     def test_reports_issues_without_task_file_in_task_order(self):
-        issues = si.index_issues([issue(3, "MB-100: a"), issue(4, "MB-007: b"), issue(5, "MB-020: c")])
-        got = [(tid, i["number"]) for tid, i in si.orphans(issues, {"MB-007"})]
+        raw = [issue(3, "MB-100: a"), issue(4, "MB-007: b"), issue(5, "MB-020: c"), issue(6, "digest")]
+        got = [(tid, i["number"]) for tid, i in si.orphans(raw, {"MB-007"})]
         self.assertEqual(got, [("MB-020", 5), ("MB-100", 3)])
+
+    def test_reports_every_duplicate_of_an_orphan(self):
+        raw = [issue(9, "MB-100: a"), issue(3, "MB-100: a again")]
+        self.assertEqual([i["number"] for _, i in si.orphans(raw, set())], [3, 9])
 
     def test_first_listed_issue_wins(self):
         issues = si.index_issues([issue(9, "MB-007: new"), issue(2, "MB-007: old")])
@@ -105,6 +109,12 @@ class Main(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(writes, [])  # reported, never closed or edited
         self.assertIn("issue #50 mirrors MB-123, but state/tasks/MB-123.yaml is missing", err)
+
+    def test_orphan_warning_is_an_actions_annotation_on_stdout(self):
+        out = io.StringIO()
+        with mock.patch.dict(si.os.environ, {"GITHUB_ACTIONS": "true"}), contextlib.redirect_stdout(out):
+            si.report_orphans([issue(50, "MB-123: gone")], set())
+        self.assertIn("::warning::issue #50 mirrors MB-123", out.getvalue())
 
 
 if __name__ == "__main__":

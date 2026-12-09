@@ -8,10 +8,12 @@ For every task MB-NNN:
   - task not finished       -> reopen the issue if it was closed
 Milestones whose tasks are all finished are closed; milestones with open tasks are (re)opened.
 A milestone is not closed in a run where one of its tasks failed to sync.
-Tasks are never deleted from state/tasks/ (they are cancelled; CI fails a PR that deletes one), so
-issues are never orphaned. An issue whose task id has no file is reported as a warning (MB-039).
+Tasks are never deleted from state/tasks/ (they are cancelled), and CI fails a PR that deletes one.
+An issue that still has no task file (e.g. from before that check) is only reported as a warning,
+never edited or closed (MB-039).
 Just before creating an issue, issues changed since the run started are listed again and matched by
-task id, so two overlapping runs (e.g. a manual one next to CI) do not both create it (MB-039).
+task id. This narrows, but cannot close, the window in which two overlapping runs (e.g. a manual one
+next to CI; CI runs are serialized by the workflow's concurrency group) both create it (MB-039).
 
 Usage: python3 scripts/sync-issues.py [--repo MinBitOrg/minbit] [--dry-run]
 Only the first-party repo is accepted (CLAUDE.md: no outbound actions on other repositories).
@@ -84,12 +86,26 @@ def index_issues(raw: list) -> dict:
     return issues
 
 
-def orphans(issues: dict, task_ids: set) -> list:
-    """(task id, issue) for every mirrored issue whose task file does not exist, by task number."""
+def orphans(raw: list, task_ids: set) -> list:
+    """(task id, issue) for every mirrored issue whose task file does not exist, duplicates included,
+    by task number then issue number."""
+    found = ((task_id_of(i), i) for i in raw)
     return sorted(
-        ((tid, i) for tid, i in issues.items() if tid not in task_ids),
-        key=lambda x: int(x[0].split("-")[1]),
+        ((tid, i) for tid, i in found if tid and tid not in task_ids),
+        key=lambda x: (int(x[0].split("-")[1]), x[1]["number"]),
     )
+
+
+def report_orphans(raw: list, task_ids: set) -> None:
+    """Warn about orphaned issues. Reported, not fixed: the sync never edits or closes them."""
+    in_actions = os.environ.get("GITHUB_ACTIONS") == "true"
+    for tid, i in orphans(raw, task_ids):
+        msg = (f"issue #{i['number']} mirrors {tid}, but state/tasks/{tid}.yaml is missing "
+               f"(restore it with status: cancelled)")
+        if in_actions:
+            print(f"::warning::{msg}")  # workflow commands are read from stdout
+        else:
+            print(f"⚠ {msg}", file=sys.stderr)
 
 
 def recheck(repo: str, tid: str, since: str):
@@ -147,17 +163,13 @@ def main() -> int:
     try:
         milestones = {m["title"]: m for m in paged(f"repos/{repo}/milestones?state=all&per_page=100")}
         labels = {lab["name"] for lab in paged(f"repos/{repo}/labels?per_page=100")}
-        issues = index_issues(paged(f"repos/{repo}/issues?state=all&per_page=100"))
+        raw_issues = paged(f"repos/{repo}/issues?state=all&per_page=100")
+        issues = index_issues(raw_issues)
     except GhError as e:
         print(f"✗ {e}", file=sys.stderr)
         return 1
 
-    # Reported, not fixed: the sync never closes or edits an issue it has no task file for.
-    in_actions = os.environ.get("GITHUB_ACTIONS") == "true"
-    for tid, i in orphans(issues, {t["id"] for t in tasks}):
-        msg = (f"issue #{i['number']} mirrors {tid}, but state/tasks/{tid}.yaml is missing "
-               f"(restore it with status: cancelled)")
-        print(f"::warning::{msg}" if in_actions else f"⚠ {msg}", file=sys.stderr)
+    report_orphans(raw_issues, {t["id"] for t in tasks})
 
     failures = 0
     failed_tasks = set()
