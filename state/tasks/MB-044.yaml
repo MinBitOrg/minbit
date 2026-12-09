@@ -1,10 +1,12 @@
 id: MB-044
 title: 'site: refresh after #87'
 role: builder
-status: queued
+status: in_review
 priority: 3
 milestone: live
 depends_on: []
 labels: []
+claimed_by: https://claude.ai/code/session_01HiwMvoLS2KYqAqs1KQxGXb
+pr: https://github.com/MinBitOrg/minbit/pull/123
 adrs:
 - ADR-0018
