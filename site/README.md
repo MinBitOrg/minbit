@@ -35,8 +35,8 @@ most one lit bit per picture. Each picture places its pieces in order when it sc
 | 03 | Lifecycle | State diagram, `[run]` and `[warn]` zones | There is an off switch and it is one command |
 | 04 | Team | Four figures, the bit between builder and reviewer | Roles are separate; a change is passed for review |
 | 05 | Human gate | Two lanes: one flows, one stops at a bar before a figure | Routine work merges; six kinds of change wait for a person |
-| 06 | Status | Ledger rows with a new bit starting the next line | Every run is written down; real CLI output next to it |
-| 07 | Roadmap | Staircase of four columns, one block placed | Four milestones from the roadmap file; only the first is under way |
+| 06 | Status | Runs from the ledger, one square each; the latest run is the bit (generated) | Every run is written down; real CLI output next to it |
+| 07 | Roadmap | Tasks by milestone, one square each; done ink, the rest dashed (generated) | How far each milestone is, straight from the task files |
 | 08 | Run your own | Empty grid, figures as dashed outlines, first bit placed | Genesis starts from nothing but this repository |
 | end | Finale | The complete mark | The thing that was being built all along |
 
@@ -64,8 +64,9 @@ MB-035 build them (milestone `live`).
 - **Generated parts** sit between `<!-- minbit:NAME -->` and `<!-- /minbit:NAME -->` markers in
   `index.html`: `cli` (`minbit status` and `minbit next`), `status` (rows derived from
   `state/workspace.yaml`, the task list and the ledger; the hand-written rows below it are not
-  generated), `runs` (last five ledger entries) and `roadmap` (each milestone with its definition
-  of done and task counts). The committed text between the markers is a dated fallback; the deploy
+  generated), `runs` (last five ledger entries), `roadmap` (each milestone with its definition
+  of done and task counts), and the two progress pictures `runs-art` and `tasks-art` (whole
+  `<figure>`s, MB-031). The committed text between the markers is a dated fallback; the deploy
   replaces it (`pages.yml` runs `minbit site` and uploads its output, MB-030). Generated output is never committed, so parallel agent PRs cannot conflict on it.
 - **The generator** is `minbit site --out <dir>` (`core/src/site.rs`): it copies `site/` to a new
   or empty directory and fills the blocks there; `site/` itself is never changed. It fails, and
@@ -75,8 +76,10 @@ MB-035 build them (milestone `live`).
   `cd core && d=$(mktemp -d) && cargo run -q -- site --out "$d/site" && python3 -m http.server -d "$d/site"`.
 - **Progress pictures** use the image plan's block-art rules, including at most one lit bit per
   picture. Tasks: one square per task, grouped by milestone; done = `ink`, queued = dashed
-  outline, and the single `bit` square is the task in progress (or the latest done). Runs: one
-  `ink` square per run from the ledger, titled with its status word; the latest run is the bit.
+  outline, and the single `bit` square is the task in progress (else the first in review, else
+  the latest done by the ledger); cancelled tasks are left out. Runs: one `ink` square per run
+  from the ledger (the last 48, oldest first), titled with its status word; the latest run is
+  the bit. Both use 12 squares to a row, so they grow downwards, never wider than a phone.
 - **Queueing refresh tasks is idempotent.** Each heartbeat looks at PRs merged in the last 7 days
   that changed a cited file or `docs/`, also when they touched `site/` (the builder may conclude
   nothing needs changing), and queues `site: refresh after #N` only if no task with that title

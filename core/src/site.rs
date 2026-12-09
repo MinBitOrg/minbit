@@ -415,6 +415,208 @@ impl State {
         out
     }
 
+    /// The task the tasks picture lights: the first task in progress, else the first in review
+    /// (its pull request is open), else the latest done (by the ledger, else the highest id).
+    fn lit_task(&self, ledger: &[LedgerEntry]) -> Option<&crate::Task> {
+        let mut tasks: Vec<&crate::Task> = self.tasks.tasks.iter().collect();
+        tasks.sort_by(|a, b| id_order(&a.id, &b.id));
+        for s in [Status::InProgress, Status::InReview] {
+            if let Some(t) = tasks.iter().find(|t| t.status == s) {
+                return Some(t);
+            }
+        }
+        // Newest first; of runs with the same time, the later-recorded one first.
+        let mut dated: Vec<(usize, &LedgerEntry)> = ledger
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| parse_ts(&e.ts).is_some())
+            .collect();
+        dated.sort_by_key(|(i, e)| std::cmp::Reverse((parse_ts(&e.ts), *i)));
+        dated
+            .iter()
+            .map(|(_, e)| e)
+            .find_map(|e| {
+                tasks
+                    .iter()
+                    .find(|t| t.id == e.task && t.status == Status::Done)
+            })
+            .or_else(|| tasks.iter().rev().find(|t| t.status == Status::Done))
+            .copied()
+    }
+
+    /// The `tasks-art` block: one square per task, grouped by milestone in roadmap order (tasks
+    /// of other or no milestones last). Done tasks are `ink`, the rest dashed outlines, and the
+    /// single `bit` square is [`State::lit_task`]. Cancelled tasks are left out.
+    fn site_tasks_art(&self, ledger: &[LedgerEntry]) -> String {
+        let lit = self.lit_task(ledger).map(|t| t.id.clone());
+        let mut names: Vec<Option<&str>> = self
+            .roadmap
+            .milestones
+            .iter()
+            .map(|m| Some(m.id.as_str()))
+            .collect();
+        let mut sorted: Vec<&crate::Task> = self
+            .tasks
+            .tasks
+            .iter()
+            .filter(|t| t.status != Status::Cancelled)
+            .collect();
+        sorted.sort_by(|a, b| id_order(&a.id, &b.id));
+        for t in &sorted {
+            let m = t.milestone.as_deref();
+            if !names.contains(&m) {
+                names.push(m);
+            }
+        }
+        let mut groups = Vec::new();
+        let mut lines = Vec::new();
+        for name in names {
+            let in_group: Vec<&&crate::Task> = sorted
+                .iter()
+                .filter(|t| t.milestone.as_deref() == name)
+                .collect();
+            if in_group.is_empty() {
+                continue;
+            }
+            let is_lit = |t: &&&crate::Task| lit.as_deref() == Some(t.id.as_str());
+            let done = in_group
+                .iter()
+                .filter(|t| t.status == Status::Done && !is_lit(t));
+            let bit = in_group.iter().filter(|t| is_lit(t));
+            let rest = in_group
+                .iter()
+                .filter(|t| t.status != Status::Done && !is_lit(t));
+            let pieces: Vec<Piece> = done
+                .chain(bit)
+                .chain(rest)
+                .map(|t| Piece {
+                    class: if is_lit(t) {
+                        "a-bit"
+                    } else if t.status == Status::Done {
+                        "a-ink"
+                    } else {
+                        "a-ghost"
+                    },
+                    title: format!("{} {}", t.id, status_word(t.status)),
+                })
+                .collect();
+            let label = name.unwrap_or("no milestone");
+            let counts: Vec<(Status, usize)> = STATUS_ORDER
+                .iter()
+                .map(|s| (*s, in_group.iter().filter(|t| t.status == *s).count()))
+                .filter(|(_, n)| *n > 0)
+                .collect();
+            lines.push(format!(
+                "{label}: {} {}, {}.",
+                in_group.len(),
+                if in_group.len() == 1 { "task" } else { "tasks" },
+                counts_text(&counts)
+            ));
+            groups.push((label.to_string(), pieces));
+        }
+        let bit_text = match self.lit_task(ledger) {
+            Some(t) if t.status == Status::Done => format!("{}, the latest task done", t.id),
+            Some(t) => format!("{}, {}", t.id, status_word(t.status)),
+            None => "none: no task is in progress or done".to_string(),
+        };
+        let desc = if groups.is_empty() {
+            "No tasks yet, apart from cancelled ones.".to_string()
+        } else {
+            format!(
+                "One square per task (cancelled ones left out), {ART_COLS} to a row, one band per milestone in roadmap order. {} \
+                 Filled squares are done; dashed outlines are not done yet. The lit square is {bit_text}.",
+                lines.join(" ")
+            )
+        };
+        art_figure(
+            "tt",
+            "Tasks by milestone: one square per task, one lit",
+            &desc,
+            &groups,
+            &format!(
+                "Every task except cancelled ones, grouped by milestone. Ink: done. Dashed: not done yet. The lit bit: {}. {}",
+                esc(&bit_text),
+                src_link("state/tasks/", "state/tasks/")
+            ),
+        )
+    }
+
+    /// The `runs-art` block: one `ink` square per run (the last [`ART_RUNS`] dated ledger
+    /// entries, oldest first), each titled with its status word; the latest run is the bit.
+    fn site_runs_art(&self, ledger: &[LedgerEntry]) -> String {
+        // Oldest first, the reverse of the runs block: entries whose ts does not parse come first
+        // (the runs block lists them last), then by time, ties in ledger order (stable sort).
+        let mut all: Vec<&LedgerEntry> = ledger
+            .iter()
+            .filter(|e| parse_ts(&e.ts).is_none())
+            .rev()
+            .collect();
+        let mut dated: Vec<&LedgerEntry> = ledger
+            .iter()
+            .filter(|e| parse_ts(&e.ts).is_some())
+            .collect();
+        dated.sort_by_key(|e| parse_ts(&e.ts));
+        all.extend(dated);
+        let total = all.len();
+        let shown = &all[total.saturating_sub(ART_RUNS)..];
+        let pieces: Vec<Piece> = shown
+            .iter()
+            .enumerate()
+            .map(|(i, e)| {
+                let (class, word) = outcome_st(e.outcome);
+                Piece {
+                    class: if i + 1 == shown.len() {
+                        "a-bit"
+                    } else {
+                        "a-ink"
+                    },
+                    title: format!("[{class}] {word}, {}, {}", utc_time(&e.ts), e.task),
+                }
+            })
+            .collect();
+        let desc = match shown.last() {
+            None => "No runs in the ledger yet.".to_string(),
+            Some(last) => {
+                let mut by_word: BTreeMap<&str, usize> = BTreeMap::new();
+                for e in shown {
+                    *by_word.entry(outcome_st(e.outcome).1).or_default() += 1;
+                }
+                let words: Vec<String> = by_word.iter().map(|(w, n)| format!("{n} {w}")).collect();
+                let which = if shown.len() == total {
+                    format!(
+                        "All {total} {} in the ledger",
+                        if total == 1 { "run" } else { "runs" }
+                    )
+                } else {
+                    format!("The last {} of {total} runs in the ledger", shown.len())
+                };
+                format!(
+                    "{which}, oldest first, {ART_COLS} to a row: {}. Each square is titled with its \
+                     outcome. The lit square is the latest run: {}, {}, task {}.",
+                    words.join(", "),
+                    outcome_st(last.outcome).1,
+                    utc_time(&last.ts),
+                    last.task
+                )
+            }
+        };
+        let groups = if pieces.is_empty() {
+            Vec::new()
+        } else {
+            vec![("runs".to_string(), pieces)]
+        };
+        art_figure(
+            "rt",
+            "The run ledger: one square per run, the latest lit",
+            &desc,
+            &groups,
+            &format!(
+                "One square per run, oldest first. The lit bit is the latest run. {}",
+                src_link("state/ledger/", "state/ledger/")
+            ),
+        )
+    }
+
     /// Every generated block, by marker name.
     pub fn site_blocks(&self, ledger: &[LedgerEntry]) -> BTreeMap<&'static str, String> {
         BTreeMap::from([
@@ -422,8 +624,73 @@ impl State {
             ("status", self.site_status(ledger)),
             ("runs", self.site_runs(ledger)),
             ("roadmap", self.site_roadmap()),
+            ("tasks-art", self.site_tasks_art(ledger)),
+            ("runs-art", self.site_runs_art(ledger)),
         ])
     }
+}
+
+/// Squares per row in the progress pictures.
+pub const ART_COLS: usize = 12;
+/// How many runs the runs picture shows, newest last.
+pub const ART_RUNS: usize = 48;
+
+/// One square of a progress picture: its class (`a-ink`, `a-ghost` or `a-bit`) and tooltip.
+struct Piece {
+    class: &'static str,
+    title: String,
+}
+
+/// A block-art `<figure>`: 2 x 2 squares on the mark's grid, one unit apart, [`ART_COLS`] to a
+/// row; each group starts a new row, one extra unit below the last. Pieces are placed in order
+/// as the figure scrolls into view (`--i`). `title`, `desc` and piece titles are escaped here;
+/// `caption` is HTML.
+fn art_figure(
+    id: &str,
+    title: &str,
+    desc: &str,
+    groups: &[(String, Vec<Piece>)],
+    caption: &str,
+) -> String {
+    let mut body = String::new();
+    let mut y = 0usize;
+    let mut i = 0usize;
+    for (g, (name, pieces)) in groups.iter().enumerate() {
+        if g > 0 {
+            y += 2;
+        }
+        body.push_str(&format!("        <g><title>{}</title>", esc(name)));
+        for (k, p) in pieces.iter().enumerate() {
+            let (row, col) = (k / ART_COLS, k % ART_COLS);
+            i += 1;
+            body.push_str(&format!(
+                r#"<rect class="{} p" style="--i:{i}" x="{}" y="{}" width="2" height="2"><title>{}</title></rect>"#,
+                p.class,
+                col * 3,
+                y + row * 3,
+                esc(&p.title)
+            ));
+        }
+        body.push_str("</g>\n");
+        y += pieces.len().div_ceil(ART_COLS) * 3 - 1;
+    }
+    let height = y.max(2);
+    let width = ART_COLS * 3 - 1;
+    format!(
+        "<figure class=\"art\">\n      <svg class=\"grow\" viewBox=\"-0.2 -0.2 {}.4 {}.4\" role=\"img\" aria-labelledby=\"{id}-t {id}-d\">\n        \
+         <title id=\"{id}-t\">{}</title>\n        <desc id=\"{id}-d\">{}</desc>\n{body}      </svg>\n      \
+         <figcaption>{caption}</figcaption>\n    </figure>",
+        width,
+        height,
+        esc(title),
+        esc(desc)
+    )
+}
+
+/// Task ids in numeric order where they share a prefix (`MB-999` before `MB-1000`): shorter
+/// first, then by text.
+fn id_order(a: &str, b: &str) -> std::cmp::Ordering {
+    a.len().cmp(&b.len()).then_with(|| a.cmp(b))
 }
 
 fn capitalise(s: &str) -> String {
@@ -817,6 +1084,203 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
             status.contains("[warn]</span> paused, every 2h"),
             "{status}"
         );
+    }
+
+    /// The title of the one lit square.
+    fn lit(html: &str) -> &str {
+        assert_eq!(count(html, "a-bit"), 1, "{html}");
+        let at = html.find("class=\"a-bit p\"").unwrap();
+        let t = &html[at..];
+        let start = t.find("<title>").unwrap() + "<title>".len();
+        &t[start..start + t[start..].find("</title>").unwrap()]
+    }
+
+    /// Pieces of one class in a picture.
+    fn count(html: &str, class: &str) -> usize {
+        html.matches(&format!("class=\"{class} p\"")).count()
+    }
+
+    #[test]
+    fn tasks_art_groups_by_milestone_and_lights_one_task() {
+        let (_t, mut s) = state();
+        s.tasks.tasks.push(crate::Task {
+            id: "MB-005".into(),
+            status: Status::Cancelled,
+            ..s.tasks.tasks[0].clone()
+        });
+        s.tasks.tasks.push(crate::Task {
+            id: "MB-<6>".into(),
+            milestone: Some("x<y>".into()),
+            status: Status::Queued,
+            ..s.tasks.tasks[0].clone()
+        });
+        let art = &s.site_blocks(&[])["tasks-art"];
+        // MB-003 is in review and nothing is in progress: it is the one bit
+        assert_eq!(count(art, "a-bit"), 1, "{art}");
+        assert!(art.contains(r#"<rect class="a-bit p" style="--i:2" x="3" y="0" width="2" height="2"><title>MB-003 in review</title>"#), "{art}");
+        assert_eq!(count(art, "a-ink"), 1, "{art}");
+        assert_eq!(count(art, "a-ghost"), 3, "{art}"); // MB-002, MB-004, MB-<6>; cancelled left out
+        assert!(!art.contains("MB-005"), "{art}");
+        // roadmap order, then unknown milestones; a new band starts two units lower
+        let (m1, m2, x) = (
+            art.find("<g><title>m1</title>").unwrap(),
+            art.find("<g><title>m2</title>").unwrap(),
+            art.find("<g><title>x&lt;y&gt;</title>").unwrap(),
+        );
+        assert!(m1 < m2 && m2 < x, "{art}");
+        assert!(
+            art.contains(r#"x="0" y="4" width="2" height="2"><title>MB-004 queued"#),
+            "{art}"
+        );
+        assert!(art.contains("MB-&lt;6&gt; queued"), "{art}");
+        assert!(!art.contains("<6>") && !art.contains("x<y>"), "{art}");
+        assert!(
+            art.contains("m1: 3 tasks, 1 done · 1 in review · 1 queued."),
+            "{art}"
+        );
+        assert!(
+            art.contains("The lit square is MB-003, in review."),
+            "{art}"
+        );
+        assert!(
+            art.contains(r#"<svg class="grow" viewBox="-0.2 -0.2 35.4 10.4" role="img""#),
+            "{art}"
+        );
+
+        // in progress wins over in review
+        s.tasks.tasks[1].status = Status::InProgress;
+        let art = &s.site_blocks(&[])["tasks-art"];
+        assert_eq!(lit(art), "MB-002 in progress");
+    }
+
+    #[test]
+    fn tasks_art_lights_the_latest_done_when_nothing_is_open() {
+        let (_t, mut s) = state();
+        for t in &mut s.tasks.tasks {
+            t.status = Status::Done;
+        }
+        let ledger = vec![
+            entry("2026-12-07T10:00:00Z", "MB-002", "a", None),
+            entry("2026-12-07T09:00:00Z", "MB-004", "b", None),
+        ];
+        let art = &s.site_blocks(&ledger)["tasks-art"];
+        assert_eq!(lit(art), "MB-002 done");
+        assert_eq!(count(art, "a-ghost"), 0, "{art}");
+        // the latest done task is placed last among the done ones
+        assert!(
+            art.contains(r#"x="6" y="0" width="2" height="2"><title>MB-002 done"#),
+            "{art}"
+        );
+        assert!(
+            art.contains("The lit square is MB-002, the latest task done."),
+            "{art}"
+        );
+        // without a ledger: the highest id
+        let art = &s.site_blocks(&[])["tasks-art"];
+        assert!(
+            art.contains("The lit square is MB-004, the latest task done."),
+            "{art}"
+        );
+        assert_eq!(lit(art), "MB-004 done");
+        // a tie in time: the later-recorded run wins
+        let tie = vec![
+            entry("2026-12-07T10:00:00Z", "MB-002", "a", None),
+            entry("2026-12-07T10:00:00Z", "MB-001", "b", None),
+        ];
+        assert_eq!(lit(&s.site_blocks(&tie)["tasks-art"]), "MB-001 done");
+        // numeric order: MB-1000 sorts after MB-999
+        for id in ["MB-1000", "MB-999"] {
+            let t = crate::Task {
+                id: id.into(),
+                ..s.tasks.tasks[0].clone()
+            };
+            s.tasks.tasks.push(t);
+        }
+        assert_eq!(lit(&s.site_blocks(&[])["tasks-art"]), "MB-1000 done");
+    }
+
+    #[test]
+    fn runs_art_shows_the_last_runs_oldest_first_with_the_latest_lit() {
+        let (_t, s) = state();
+        let mut ledger: Vec<LedgerEntry> = (0..ART_RUNS + 3)
+            .map(|i| {
+                entry(
+                    &format!("2026-12-{:02}T{:02}:00:00Z", 1 + i / 24, i % 24),
+                    "t<x>",
+                    "s",
+                    None,
+                )
+            })
+            .collect();
+        ledger.reverse(); // file order must not matter
+        ledger.push(entry("bad ts", "MB-001", "s", None));
+        let art = &s.site_blocks(&ledger)["runs-art"];
+        assert_eq!(count(art, "a-ink") + count(art, "a-bit"), ART_RUNS, "{art}");
+        assert_eq!(count(art, "a-bit"), 1, "{art}");
+        let last = ART_RUNS + 2;
+        let latest = format!("2026-12-{:02} {:02}:00 UTC", 1 + last / 24, last % 24);
+        assert!(
+            art.contains(&format!(
+                r#"<rect class="a-bit p" style="--i:{ART_RUNS}" x="{}" y="{}""#,
+                (ART_RUNS - 1) % ART_COLS * 3,
+                (ART_RUNS - 1) / ART_COLS * 3
+            )),
+            "{art}"
+        );
+        assert!(
+            art.contains(&format!(
+                "<title>[review] pr opened, {latest}, t&lt;x&gt;</title></rect></g>"
+            )),
+            "{art}"
+        );
+        assert!(
+            art.contains(&format!(
+                "The last {ART_RUNS} of {} runs in the ledger",
+                ART_RUNS + 4
+            )),
+            "{art}"
+        );
+        assert!(
+            !art.contains("2026-12-01 00:00 UTC"),
+            "oldest three are cut: {art}"
+        );
+        assert!(!art.contains("t<x>"), "{art}");
+        assert!(
+            !art.contains(", MB-001<"),
+            "the undated run counts as oldest: {art}"
+        );
+        // a short ledger keeps an undated run, first
+        let short = vec![
+            entry("2026-12-07T10:00:00Z", "a", "s", None),
+            entry("bad ts", "b", "s", None),
+        ];
+        let art = &s.site_blocks(&short)["runs-art"];
+        assert!(art.contains("All 2 runs in the ledger"), "{art}");
+        assert!(lit(art).ends_with(", a"), "{art}");
+    }
+
+    #[test]
+    fn empty_pictures_say_so_and_light_nothing() {
+        let (_t, mut s) = state();
+        s.tasks.tasks.clear();
+        let b = s.site_blocks(&[]);
+        for name in ["tasks-art", "runs-art"] {
+            assert_eq!(count(&b[name], "a-bit"), 0, "{}", b[name]);
+            assert!(b[name].contains("<desc id="), "{}", b[name]);
+        }
+        assert!(b["runs-art"].contains("No runs in the ledger yet."));
+        assert!(b["tasks-art"].contains("No tasks yet, apart from cancelled ones."));
+    }
+
+    #[test]
+    fn real_site_has_a_marker_for_every_block() {
+        let (_t, s) = state();
+        let html =
+            fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../site/index.html"))
+                .unwrap();
+        let out = fill(&html, &s.site_blocks(&[])).unwrap();
+        assert!(out.contains("aria-labelledby=\"tt-t tt-d\""));
+        assert!(out.contains("aria-labelledby=\"rt-t rt-d\""));
     }
 
     #[test]
