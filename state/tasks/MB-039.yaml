@@ -1,8 +1,9 @@
 id: MB-039
 title: 'Issue sync hardening (follow-up to #68 review): CI fails a PR that deletes a task file from state/tasks/ (cancel instead); sync-issues reports issues whose task id is missing; re-check by task id just before creating an issue to avoid duplicates from overlapping manual runs'
 role: builder
-status: queued
+status: in_progress
 priority: 3
 milestone: live
 depends_on: []
 labels: []
+claimed_by: https://claude.ai/code/session_01HiwMvpnUU4ouPDMAdjjPTQ
