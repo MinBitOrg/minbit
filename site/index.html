@@ -132,7 +132,7 @@
     <figure class="flow">
       <svg id="hb-svg" viewBox="0 0 360 780" role="img" aria-labelledby="hb-t hb-d">
         <title id="hb-t">Diagram: one MinBit heartbeat, from scheduled run to daily digest</title>
-        <desc id="hb-d">A top-to-bottom flow. 1: a scheduled run starts. 2: the agent reads the workspace state. 3: the command "minbit next" picks a task. 4: the agent creates a branch. 5: it opens a pull request. 6: automated checks and AI reviewers examine it. Then the flow splits in two. On the left, a change with nothing flagged is merged automatically. On the right, a change with a needs-human label stops and waits for a human to decide. Both paths continue to 8: an entry in the run ledger, and 9: the daily digest. A dashed line returns to the top for the next scheduled run.</desc>
+        <desc id="hb-d">A top-to-bottom flow. 1: a scheduled run starts. 2: the agent reads the workspace state. 3: the command "minbit next" picks a task. 4: the agent creates a branch. 5: it opens a pull request. 6: automated checks and AI reviewers examine it. Then the flow splits in two. On the left, a change with nothing flagged and a completed AI review of its latest commit is merged automatically; without that review it waits for a late review or the maintainer. On the right, a change with a needs-human label stops and waits for a human to decide. Both paths continue to 8: an entry in the run ledger, and 9: the daily digest. A dashed line returns to the top for the next scheduled run.</desc>
         <defs>
           <marker id="hb-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="d-head" d="M0 0 L10 5 L0 10 z"/></marker>
         </defs>
