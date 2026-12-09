@@ -216,7 +216,7 @@ main > section { padding: var(--space-16) 0; border-bottom: 1px solid var(--bord
 /* building in: pieces appear one at a time, in steps, when the art scrolls into view */
 @keyframes place { from { visibility: hidden; } to { visibility: visible; } }
 .js .art:not(.in) .p { visibility: hidden; }
-.js .art.in .p { animation: place 1ms steps(1) both; animation-delay: calc(var(--i, 0) * 80ms); }
+.js .art.in .p { animation: place 1ms steps(1, jump-start) both; animation-delay: calc(var(--i, 0) * 80ms); }
 
 /* buttons */
 .btn {
