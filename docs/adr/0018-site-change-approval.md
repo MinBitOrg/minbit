@@ -49,10 +49,10 @@ Enforcement, in order:
 2. **Reviewer checklist.** The reviewer classifies every diff to `site/`, `brand/`, the site
    generator, `pages.yml` or `state/roadmap.yaml` against this ADR and adds the label when needed
    (`roles/reviewer.md`, checklist item 3). The PR template asks the author the same question.
-3. **Mechanical backstop** (MB-036, planned, **not in place yet**): the automerge gate will treat a PR that touches `brand/**`,
+3. **Mechanical backstop** (MB-036): the automerge gate treats a PR that touches `brand/**`,
    `site/styles.css`, `site/main.js`, `site/assets/**`, `.github/workflows/pages.yml`, the site
-   generator's source or `state/roadmap.yaml` as labelled, whatever its labels say. Until MB-036 merges, `automerge.yml`
-   reads only labels, so items 1 and 2 are the only control for these paths.
+   generator's source (`core/src/site.rs`) or `state/roadmap.yaml` as labelled, whatever its
+   labels say ([docs/ci.md](../ci.md#auto-merge)).
    `site/index.html` is deliberately not on this list: it carries the factual refreshes this ADR
    lets merge, so a new claim there is caught by the reviewer, not by a path rule.
 

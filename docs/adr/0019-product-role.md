@@ -45,7 +45,7 @@ public on the site ([ADR-0018](0018-site-change-approval.md)).
    needs a paid service or more runs. No new label is needed. To avoid a race between the PR
    opening and the label landing, the PR is opened as a **draft**, labelled, and only then marked
    ready for review. MB-036 (the path rule in the merge gate for `state/roadmap.yaml`) is the
-   label-independent backstop; until it merges, the draft-then-label order is the only guard.
+   label-independent backstop.
 4. **Approval = merge.** The maintainer merges (accept), edits the PR (accept with changes) or
    closes it with a one-line reason (reject). The product role reads closed proposal PRs before
    proposing, so a rejected idea is not proposed again unless the reason no longer holds.

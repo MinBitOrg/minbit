@@ -8,6 +8,9 @@ name: automerge
 #     "Sourcery completed the review ...".
 # A rate-limited CodeRabbit run concludes `neutral`, which is NOT evidence. Without
 # evidence the gate still passes (a human may merge) but auto-merge stays off.
+# AND that touch none of the ADR-0018 paths (brand/**, site/styles.css, site/main.js,
+# site/assets/**, .github/workflows/pages.yml, core/src/site.rs, state/roadmap.yaml): such a
+# PR counts as labelled needs-human:release whatever its labels say (MB-036).
 # The decision is re-evaluated when one of those reviewer checks completes.
 # GitHub then merges only after branch protection is satisfied (required checks + review).
 # Requires the ruleset in .github/rulesets/main.json (MB-004).
@@ -124,6 +127,32 @@ jobs:
           # Escalations revoke auto-merge independently of ruleset availability.
           if echo "$INFO" | jq -e '[.labels[].name | select(startswith("needs-human:"))] | length > 0' > /dev/null; then
             echo "Escalation label present: disabling auto-merge"
+            disable_auto
+            exit 0
+          fi
+          # MB-036 (ADR-0018 backstop): a PR touching the look, the deploy, the site generator
+          # or the roadmap counts as labelled needs-human:release, whatever its labels say.
+          # Renames count by old and new path. Fails closed if the file list cannot be read
+          # or is incomplete (the files API returns at most 3000 files).
+          if ! FILES=$(gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" \
+                --jq '.[] | {filename, previous_filename}' | jq -sc .) ||
+             ! CHANGED=$(gh api "repos/$REPO/pulls/$PR" --jq .changed_files); then
+            echo "::error::Could not list the PR's files; disabling existing auto-merge"
+            disable_auto
+            exit 1
+          fi
+          if [ "$(echo "$FILES" | jq length)" -lt "$CHANGED" ]; then
+            echo "::warning::File list incomplete ($(echo "$FILES" | jq length) of $CHANGED): treated as needs-human:release, auto-merge disabled"
+            disable_auto
+            exit 0
+          fi
+          RELEASE_PATHS=$(echo "$FILES" | jq -r '
+              .[] | .filename, (.previous_filename // empty)
+              | select(test("^(brand/|site/assets/)") or
+                       IN("site/styles.css", "site/main.js", ".github/workflows/pages.yml",
+                          "core/src/site.rs", "state/roadmap.yaml"))' | sort -u | paste -sd, -)
+          if [ -n "$RELEASE_PATHS" ]; then
+            echo "::warning::ADR-0018 paths changed ($RELEASE_PATHS): treated as needs-human:release, auto-merge disabled"
             disable_auto
             exit 0
           fi
