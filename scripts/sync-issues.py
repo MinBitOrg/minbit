@@ -30,8 +30,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 FINISHED = {"done": "completed", "cancelled": "not_planned"}
-TITLE_ID = re.compile(r"^(MB-\d{3,}):")
-BODY_ID = re.compile(r"→ \*\*(MB-\d{3,})\*\*")  # stable marker written by body_for()
+TITLE_ID = re.compile(r"^(MB-[0-9]{3,}):")
+BODY_ID = re.compile(r"→ \*\*(MB-[0-9]{3,})\*\*")  # stable marker written by body_for()
 ALLOWED_REPOS = {"MinBitOrg/minbit"}
 TITLE_MAX = 256  # GitHub's issue-title limit
 CLOCK_SKEW = timedelta(minutes=5)  # margin on the run start used for the pre-create re-check

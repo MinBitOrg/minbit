@@ -29,6 +29,10 @@ class TaskIdOf(unittest.TestCase):
     def test_body_marker_when_title_was_edited(self):
         self.assertEqual(si.task_id_of(issue(1, "renamed", si.body_for(TASK))), "MB-007")
 
+    def test_only_ascii_digits_make_a_task_id(self):
+        self.assertIsNone(si.task_id_of(issue(1, "MB-\u0660\u0660\u0661: x")))
+        self.assertIsNone(si.task_id_of(issue(2, "x", "\u2192 **MB-\u0661\u0662\u0663**")))
+
     def test_other_issue_and_pull_request(self):
         self.assertIsNone(si.task_id_of(issue(1, "MinBit digest")))
         self.assertIsNone(si.task_id_of(issue(2, "MB-012: x", pull_request={})))
