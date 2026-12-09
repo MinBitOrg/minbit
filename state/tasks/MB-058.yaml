@@ -1,0 +1,8 @@
+id: MB-058
+title: 'minbit claim rejects a task whose depends_on are not all done or cancelled (found by Sourcery on #116)'
+role: builder
+status: queued
+priority: 3
+milestone: live
+depends_on: []
+labels: []

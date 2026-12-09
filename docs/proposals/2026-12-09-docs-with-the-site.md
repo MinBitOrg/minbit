@@ -45,3 +45,4 @@ no network at deploy, and the generator already escapes and filters what it writ
 | Task | What | Labels |
 |---|---|---|
 | MB-057 | `site:` add roles, genesis, CI and the ADR index (`docs/adr/README.md`) to "All resources" | `needs-human:release` |
+| MB-058 | `minbit claim` rejects a task whose dependencies are not finished (review finding on #116) | none |
