@@ -45,6 +45,10 @@ class Orphans(unittest.TestCase):
         raw = [issue(7, "x", f"→ **{huge}**"), issue(8, "MB-1000: b"), issue(9, "MB-020: c")]
         self.assertEqual([i["number"] for _, i in si.orphans(raw, set())], [9, 8, 7])
 
+    def test_leading_zeros_keep_numeric_order(self):
+        raw = [issue(1, "MB-002: a"), issue(2, "MB-0001: b")]
+        self.assertEqual([i["number"] for _, i in si.orphans(raw, set())], [2, 1])
+
     def test_reports_every_duplicate_of_an_orphan(self):
         raw = [issue(9, "MB-100: a"), issue(3, "MB-100: a again")]
         self.assertEqual([i["number"] for _, i in si.orphans(raw, set())], [3, 9])

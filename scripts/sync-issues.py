@@ -86,14 +86,20 @@ def index_issues(raw: list) -> dict:
     return issues
 
 
+def _numeric_key(tid: str) -> tuple:
+    """Numeric order of a task id's digits without int(): issue text is untrusted, and int()
+    raises on more than 4300 digits. Leading zeros are ignored (MB-0001 sorts before MB-002)."""
+    digits = tid.split("-", 1)[1].lstrip("0") or "0"
+    return (len(digits), digits)
+
+
 def orphans(raw: list, task_ids: set) -> list:
     """(task id, issue) for every mirrored issue whose task file does not exist, duplicates included,
     by task number then issue number."""
     found = ((task_id_of(i), i) for i in raw)
     return sorted(
         ((tid, i) for tid, i in found if tid and tid not in task_ids),
-        # Numeric order without int(): issue text is untrusted, and int() raises on >4300 digits.
-        key=lambda x: (len(x[0]), x[0], x[1]["number"]),
+        key=lambda x: (*_numeric_key(x[0]), x[1]["number"]),
     )
 
 
