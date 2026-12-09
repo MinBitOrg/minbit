@@ -40,6 +40,11 @@ class Orphans(unittest.TestCase):
         got = [(tid, i["number"]) for tid, i in si.orphans(raw, {"MB-007"})]
         self.assertEqual(got, [("MB-020", 5), ("MB-100", 3)])
 
+    def test_oversized_task_number_in_an_issue_does_not_crash(self):
+        huge = "MB-" + "9" * 4301
+        raw = [issue(7, "x", f"→ **{huge}**"), issue(8, "MB-1000: b"), issue(9, "MB-020: c")]
+        self.assertEqual([i["number"] for _, i in si.orphans(raw, set())], [9, 8, 7])
+
     def test_reports_every_duplicate_of_an_orphan(self):
         raw = [issue(9, "MB-100: a"), issue(3, "MB-100: a again")]
         self.assertEqual([i["number"] for _, i in si.orphans(raw, set())], [3, 9])

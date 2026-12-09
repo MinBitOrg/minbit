@@ -92,7 +92,8 @@ def orphans(raw: list, task_ids: set) -> list:
     found = ((task_id_of(i), i) for i in raw)
     return sorted(
         ((tid, i) for tid, i in found if tid and tid not in task_ids),
-        key=lambda x: (int(x[0].split("-")[1]), x[1]["number"]),
+        # Numeric order without int(): issue text is untrusted, and int() raises on >4300 digits.
+        key=lambda x: (len(x[0]), x[0], x[1]["number"]),
     )
 
 
