@@ -1,11 +1,12 @@
 id: MB-042
 title: 'site: refresh after #54'
 role: builder
-status: in_progress
+status: in_review
 priority: 3
 milestone: live
 depends_on: []
 labels: []
 claimed_by: https://claude.ai/code/session_01HiwMvqhgkn47hTmqWETVK7
+pr: https://github.com/MinBitOrg/minbit/pull/121
 adrs:
 - ADR-0018
