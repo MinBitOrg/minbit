@@ -51,6 +51,19 @@ counts at the PR's next event. Auto-merge is bound to the reviewed commit (`--ma
 After a new push, the new head needs its own review. If no reviewer ever finishes (for example CodeRabbit stays rate-limited and Sourcery
 is out of quota), the PR waits; comment `@coderabbitai review` later or merge it yourself.
 
+Gate hygiene (MB-040):
+
+- **Task labels.** A ready PR from a branch `agent/MB-NNN-*` gets every `needs-human:*` label
+  that `state/tasks/MB-NNN.yaml` lists on `main` or on the PR head, even when the agent forgot to
+  copy it; auto-merge is then disabled. Any whole `needs-human:<a-z0-9->` name is copied, and
+  only by a run for the PR's current head. If the task file
+  cannot be read (anything but "not found"), the gate fails closed. Draft PRs get the labels
+  when they are marked ready.
+- **Superseded gates.** Each run marks older `automerge-gate` checks that are still
+  `in_progress` on the same head as `cancelled` ("Superseded"); the newest gate decides. This is
+  best effort: if it fails, the older check stays as it was and the new run continues. A run
+  whose gate was superseded leaves it alone when it finishes.
+
 ## AI reviewers
 
 | Reviewer | Plan | Role |
