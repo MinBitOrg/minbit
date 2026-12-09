@@ -8,7 +8,10 @@ For every task MB-NNN:
   - task not finished       -> reopen the issue if it was closed
 Milestones whose tasks are all finished are closed; milestones with open tasks are (re)opened.
 A milestone is not closed in a run where one of its tasks failed to sync.
-Tasks are never deleted from state/tasks/ (they are cancelled), so issues are never orphaned.
+Tasks are never deleted from state/tasks/ (they are cancelled; CI fails a PR that deletes one), so
+issues are never orphaned. An issue whose task id has no file is reported as a warning (MB-039).
+Just before creating an issue, issues changed since the run started are listed again and matched by
+task id, so two overlapping runs (e.g. a manual one next to CI) do not both create it (MB-039).
 
 Usage: python3 scripts/sync-issues.py [--repo MinBitOrg/minbit] [--dry-run]
 Only the first-party repo is accepted (CLAUDE.md: no outbound actions on other repositories).
@@ -16,12 +19,12 @@ Requires: gh (authenticated, or GH_TOKEN in CI), PyYAML. Python 3.9+. Idempotent
 """
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
-
-import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 FINISHED = {"done": "completed", "cancelled": "not_planned"}
@@ -29,6 +32,7 @@ TITLE_ID = re.compile(r"^(MB-\d{3,}):")
 BODY_ID = re.compile(r"→ \*\*(MB-\d{3,})\*\*")  # stable marker written by body_for()
 ALLOWED_REPOS = {"MinBitOrg/minbit"}
 TITLE_MAX = 256  # GitHub's issue-title limit
+CLOCK_SKEW = timedelta(minutes=5)  # margin on the run start used for the pre-create re-check
 
 
 class GhError(RuntimeError):
@@ -62,6 +66,53 @@ def paged(path: str) -> list:
     return [x for chunk in out.replace("][", "]\n[").splitlines() for x in json.loads(chunk)]
 
 
+def task_id_of(issue: dict):
+    """The task id an issue mirrors (title prefix, else the body marker), or None for other issues."""
+    if "pull_request" in issue:
+        return None
+    m = TITLE_ID.match(issue.get("title") or "") or BODY_ID.search(issue.get("body") or "")
+    return m.group(1) if m else None
+
+
+def index_issues(raw: list) -> dict:
+    """Map task id -> the first listed issue that mirrors it."""
+    issues = {}
+    for i in raw:
+        tid = task_id_of(i)
+        if tid:
+            issues.setdefault(tid, i)
+    return issues
+
+
+def orphans(issues: dict, task_ids: set) -> list:
+    """(task id, issue) for every mirrored issue whose task file does not exist, by task number."""
+    return sorted(
+        ((tid, i) for tid, i in issues.items() if tid not in task_ids),
+        key=lambda x: int(x[0].split("-")[1]),
+    )
+
+
+def recheck(repo: str, tid: str, since: str):
+    """The issue for `tid` among issues created or updated since `since` (ISO 8601), or None.
+
+    Uses the issues list (not search, whose index lags), so an issue another run created after
+    this run's first listing is found.
+    """
+    for i in paged(f"repos/{repo}/issues?state=all&since={since}&per_page=100"):
+        if task_id_of(i) == tid:
+            return i
+    return None
+
+
+def load_tasks() -> list:
+    import yaml  # imported here so the tests run without PyYAML
+
+    return sorted(
+        (yaml.safe_load(p.read_text()) for p in (ROOT / "state/tasks").glob("*.yaml")),
+        key=lambda t: int(t["id"].split("-")[1]),
+    )
+
+
 def title_for(t: dict) -> str:
     title = f"{t['id']}: {t['title']}"
     return title if len(title) <= TITLE_MAX else title[: TITLE_MAX - 1] + "…"
@@ -91,23 +142,22 @@ def main() -> int:
         print(("would " if dry else "") + msg)
         return None if dry else fn(*args, **kw)
 
-    tasks = sorted(
-        (yaml.safe_load(p.read_text()) for p in (ROOT / "state/tasks").glob("*.yaml")),
-        key=lambda t: int(t["id"].split("-")[1]),
-    )
+    tasks = load_tasks()
+    since = (datetime.now(timezone.utc) - CLOCK_SKEW).strftime("%Y-%m-%dT%H:%M:%SZ")
     try:
         milestones = {m["title"]: m for m in paged(f"repos/{repo}/milestones?state=all&per_page=100")}
         labels = {lab["name"] for lab in paged(f"repos/{repo}/labels?per_page=100")}
-        issues = {}
-        for i in paged(f"repos/{repo}/issues?state=all&per_page=100"):
-            if "pull_request" in i:
-                continue
-            m = TITLE_ID.match(i["title"]) or BODY_ID.search(i.get("body") or "")
-            if m:
-                issues.setdefault(m.group(1), i)
+        issues = index_issues(paged(f"repos/{repo}/issues?state=all&per_page=100"))
     except GhError as e:
         print(f"✗ {e}", file=sys.stderr)
         return 1
+
+    # Reported, not fixed: the sync never closes or edits an issue it has no task file for.
+    in_actions = os.environ.get("GITHUB_ACTIONS") == "true"
+    for tid, i in orphans(issues, {t["id"] for t in tasks}):
+        msg = (f"issue #{i['number']} mirrors {tid}, but state/tasks/{tid}.yaml is missing "
+               f"(restore it with status: cancelled)")
+        print(f"::warning::{msg}" if in_actions else f"⚠ {msg}", file=sys.stderr)
 
     failures = 0
     failed_tasks = set()
@@ -134,6 +184,10 @@ def main() -> int:
         want_labels = [f"role:{t['role']}", *(t.get("labels") or [])]
         ms = milestones.get(t.get("milestone") or "")
         try:
+            if issue is None and not dry:
+                issue = recheck(repo, tid, since)
+                if issue is not None:
+                    print(f"found #{issue['number']} ({tid}) created by another run; not creating it again")
             if issue is None:
                 fields = {"title": title_for(t), "body": body_for(t), "labels": want_labels}
                 if ms and ms.get("number"):

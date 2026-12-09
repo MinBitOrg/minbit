@@ -32,6 +32,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The PR merge commit and its first parent (the base), for the deleted-task check.
+          fetch-depth: 2
+      - name: No task file is deleted (set status cancelled instead)
+        # MB-039: issues-sync mirrors each task file to an issue; a deleted file orphans it.
+        # --no-renames: renaming MB-NNN.yaml also removes that task id, so it counts too.
+        if: github.event_name == 'pull_request'
+        run: |
+          deleted=$(git diff --no-renames --diff-filter=D --name-only HEAD^1 HEAD -- state/tasks/)
+          if [ -n "$deleted" ]; then
+            for f in $deleted; do
+              echo "::error file=$f::$f is deleted. Tasks are never deleted: keep the file and set status: cancelled."
+            done
+            exit 1
+          fi
+          echo "No task file deleted."
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
