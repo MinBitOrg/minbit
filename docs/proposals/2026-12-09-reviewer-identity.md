@@ -44,8 +44,8 @@ second reason to use a check run.
   the code. The reviewer becomes a separate *GitHub identity*, not an independent check: a bad run could
   write code and pass its own review. CodeRabbit and Sourcery stay the independent reviewers.
 - **Throughput.** The fallback review runs at most once per heartbeat run (every 2 h). Requiring
-  `minbit-review` on every PR would make that the merge bottleneck. Hence: evidence first,
-  required later.
+  `minbit-review` on every PR would make that the merge bottleneck. Hence: advisory first,
+  evidence or required only when the maintainer chooses.
 
 ## Plan
 
