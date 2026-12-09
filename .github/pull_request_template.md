@@ -1,4 +1,5 @@
 **Task:** MB-___
+**Base:** main <!-- or "stacked on #NN" when this PR is built on another open PR's branch -->
 
 ### What
 <!-- 2–3 lines, readable on a phone -->
