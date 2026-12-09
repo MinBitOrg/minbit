@@ -1,10 +1,12 @@
 id: MB-031
 title: 'minbit site draws the two progress pictures as block-art SVG with title and desc, at most one lit bit each: tasks by milestone (done ink, queued dashed, the task in progress is the bit); runs from the ledger (ink squares titled with their status word, the latest run is the bit) (layer 1)'
 role: builder
-status: queued
+status: in_review
 priority: 3
 milestone: live
 depends_on:
 - MB-029
 labels:
 - needs-human:release
+claimed_by: https://claude.ai/code/session_01HiwMvnLzjTY3ibkgymYjvR
+pr: https://github.com/MinBitOrg/minbit/pull/111

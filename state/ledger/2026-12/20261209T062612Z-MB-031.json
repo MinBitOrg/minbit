@@ -1,0 +1,1 @@
+{"ts":"2026-12-09T07:26:12+01:00","task":"MB-031","outcome":"pr_opened","summary":"Site draws tasks-by-milestone and runs pictures from state; fixed >1s placement bug","pr":"https://github.com/MinBitOrg/minbit/pull/111","model":"claude-opus-5-5","usage_estimate":"high"}
