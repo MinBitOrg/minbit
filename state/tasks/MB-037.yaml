@@ -1,8 +1,10 @@
 id: MB-037
 title: 'PR template: add a "Base:" line ("main" or "stacked on #NN") so stacked PRs are visible on a phone (reviewer v1 proposal 5)'
 role: builder
-status: queued
+status: in_review
 priority: 3
 milestone: live
 depends_on: []
 labels: []
+claimed_by: https://claude.ai/code/session_01HiwMvrz33qG7KB613XqmbP
+pr: https://github.com/MinBitOrg/minbit/pull/117
