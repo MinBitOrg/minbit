@@ -115,7 +115,7 @@
 
   <ol class="three">
     <li><p class="label">01</p><h3>Agents do the work</h3><p>On a schedule, an agent picks the next task and proposes one small change.</p></li>
-    <li><p class="label">02</p><h3>Checks gate it</h3><p>Tests and an AI review are required on every change. Routine ones then merge. <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/docs/ci.md">docs/ci.md</a></p></li>
+    <li><p class="label">02</p><h3>Checks gate it</h3><p>Tests are required on every change. Routine ones merge on their own only after an AI reviewer has actually reviewed them. <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/docs/ci.md">docs/ci.md</a></p></li>
     <li><p class="label">03</p><h3>A person decides the rest</h3><p>Six kinds of change, and every release, wait for the maintainer.</p></li>
   </ol>
   <p class="small muted" style="margin-top:var(--space-6)">Every claim on this page carries a <span class="mono">src:</span> link to the repository file it comes from. If the page and the repository disagree, the repository is right.</p>
@@ -198,11 +198,11 @@
           <p>The agent proposes its change: what changed, how it was checked, and an honest checklist of anything a human should decide.</p>
           <p class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/.github/pull_request_template.md">pull_request_template.md</a></p></li>
         <li data-step="s6"><h3><span class="n">6</span>CI + AI review</h3>
-          <p>Five checks are required before anything reaches the main version: three test jobs, an AI review by CodeRabbit, and a gate that reads the labels. MinBit's own reviewer role also checks the change against MinBit's rules; its verdict is advice, not yet a required check.</p>
+          <p>Five checks are required before anything reaches the main version: three test jobs, the CodeRabbit check (it also passes when CodeRabbit is rate-limited and did not review), and a gate that reads the labels and the AI reviews. MinBit's own reviewer role also checks the change against MinBit's rules; its verdict is advice, not yet a required check.</p>
           <p class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/docs/ci.md">docs/ci.md</a> <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/.github/rulesets/main.json">rulesets/main.json</a> <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/roles/reviewer.md">roles/reviewer.md</a></p></li>
         <li data-step="s7a"><h3><span class="n">7</span>Auto-merge, or</h3>
-          <p>If nothing is flagged and all required checks pass, the change is merged automatically, without a human.</p>
-          <p class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/.github/workflows/automerge.yml">automerge.yml</a></p></li>
+          <p>If nothing is flagged, all required checks pass and CodeRabbit or Sourcery has completed a review of the latest commit, the change is merged automatically, without a human. Without such a review it waits for a late review or the maintainer.</p>
+          <p class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/.github/workflows/automerge.yml">automerge.yml</a> <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/docs/ci.md">docs/ci.md</a></p></li>
         <li data-step="s7b" class="human"><h3><span class="n">7</span>stop for a human</h3>
           <p>A change carrying a <code>needs-human:*</code> label is not merged automatically: the auto-merge workflow switches auto-merge off for it, and if that fails the required gate fails too. It waits for the maintainer to approve, comment or close.</p>
           <p class="srcs"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/.github/workflows/automerge.yml">automerge.yml</a> <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/docs/adr/0010-human-in-the-loop-policy.md">ADR-0010</a></p></li>
@@ -535,7 +535,7 @@ MB-028 [builder] p1 — Automerge gate fails closed: an agent PR auto-merges onl
         <li>Create a public GitHub repository and push the MinBit tree.</li>
         <li>Allow auto-merge (squash only), delete branches on merge, and set Pages to deploy from GitHub Actions.</li>
         <li>Apply the merge gate ruleset: pull request required, plus the <code>rust</code>, <code>state</code>, <code>portal</code>, <code>CodeRabbit</code> and <code>automerge-gate</code> checks. <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/docs/ci.md">docs/ci.md</a></li>
-        <li>Install the AI reviewers (CodeRabbit, Copilot code review).</li>
+        <li>Install the AI reviewers: CodeRabbit and Sourcery (Copilot code review is optional and does not count for auto-merge).</li>
         <li>Create the labels and seed the first tasks as issues with the two scripts in <code>scripts/</code>.</li>
         <li>Start a session with the genesis prompt; it verifies the checklist and fixes what it can. <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/genesis/genesis-prompt.md">genesis-prompt.md</a></li>
         <li>Schedule the heartbeat with the heartbeat prompt. <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/genesis/heartbeat-prompt.md">heartbeat-prompt.md</a></li>
@@ -587,7 +587,7 @@ cargo run -- next      <span class="c"># what should an agent do now?</span></pr
   </div>
   <div class="meta small">
     <p><a href="https://github.com/MinBitOrg/minbit/blob/main/LICENSE">AGPL-3.0-or-later</a> · <a href="https://github.com/MinBitOrg/minbit/tree/main/site">source of this page</a> · fonts: JetBrains Mono and IBM Plex Sans, <a href="https://github.com/MinBitOrg/minbit/tree/main/site/assets/fonts">SIL Open Font License</a></p>
-    <p>Static explainer, last updated 8 December 2026. The repository is the source of truth.</p>
+    <p>Static explainer, last updated 9 December 2026. The repository is the source of truth.</p>
   </div>
 </footer>
 
