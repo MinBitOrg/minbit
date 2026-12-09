@@ -1,10 +1,11 @@
 id: MB-043
 title: 'site: refresh after #85'
 role: builder
-status: queued
+status: in_progress
 priority: 3
 milestone: live
 depends_on: []
 labels: []
+claimed_by: https://claude.ai/code/session_01HiwMvosGv9XsppB86TW4CW
 adrs:
 - ADR-0018
