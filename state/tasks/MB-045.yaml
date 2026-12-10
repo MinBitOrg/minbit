@@ -1,7 +1,7 @@
 id: MB-045
 title: 'site: refresh after #88'
 role: builder
-status: in_review
+status: done
 priority: 3
 milestone: live
 depends_on: []
