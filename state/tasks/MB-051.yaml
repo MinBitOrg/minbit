@@ -1,12 +1,13 @@
 id: MB-051
 title: 'site: needs-human:release row omits public-site changes beyond a factual refresh (CLAUDE.md, ADR-0018)'
 role: builder
-status: in_progress
+status: in_review
 priority: 3
 milestone: live
 depends_on: []
 labels:
 - needs-human:release
 claimed_by: https://claude.ai/code/session_01HiwMvs1VcM4fNhZQ4bCzb1
+pr: https://github.com/MinBitOrg/minbit/pull/136
 adrs:
 - ADR-0018
