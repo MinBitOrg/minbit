@@ -1,10 +1,12 @@
 id: MB-049
 title: 'site: status row "world model v0" still says planned with MB-018, and the roadmap note says it "moves to state/roadmap.yaml with task MB-018"; MB-018 is done and state/roadmap.yaml exists'
 role: builder
-status: queued
+status: in_review
 priority: 3
 milestone: live
 depends_on: []
 labels: []
+claimed_by: https://claude.ai/code/session_01HiwMvoVgeLMH4DsiF5p154
+pr: https://github.com/MinBitOrg/minbit/pull/134
 adrs:
 - ADR-0018
