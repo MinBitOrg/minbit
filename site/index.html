@@ -428,7 +428,7 @@ MB-028 [builder] p1 — Automerge gate fails closed: an agent PR auto-merges onl
       </tbody>
       <!-- /minbit:status -->
       <tbody>
-        <tr><th scope="row">minbit command</th><td><span class="st ok">[ok]</span> live</td><td>Status, next task, claim, lifecycle, ledger, usage, digest, reconcile, validate. <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/core/src/main.rs">core/src/main.rs</a></td></tr>
+        <tr><th scope="row">minbit command</th><td><span class="st ok">[ok]</span> live</td><td>Status, next task, claim, lifecycle, ledger, usage, digest, reconcile, validate, the page generator, and the queue of site refresh tasks after merges. <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/core/src/main.rs">core/src/main.rs</a></td></tr>
         <tr><th scope="row">scheduled heartbeat</th><td><span class="st ok">[ok]</span> live</td><td>Runs every 2 hours since 22 November; each run is visible as a ledger entry. The schedule itself lives in the host, outside the repository. <a class="src" href="https://github.com/MinBitOrg/minbit/tree/main/state/ledger">state/ledger/</a></td></tr>
         <tr><th scope="row">merge gate</th><td><span class="st ok">[ok]</span> live</td><td>Five required checks on the main version, applied as a repository ruleset. <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/docs/ci.md">docs/ci.md</a></td></tr>
         <tr><th scope="row">daily digest</th><td><span class="st ok">[ok]</span> live</td><td>Pinned issue, rendered with <code>minbit digest</code>. <a class="src" href="https://github.com/MinBitOrg/minbit/issues/15">issue #15</a></td></tr>
