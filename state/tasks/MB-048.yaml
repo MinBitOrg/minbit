@@ -1,10 +1,11 @@
 id: MB-048
 title: 'site: step 6 says every change gets a CodeRabbit review; a rate-limited CodeRabbit check still passes, and auto-merge needs a completed CodeRabbit or Sourcery review (docs/ci.md, MB-028)'
 role: builder
-status: queued
+status: in_progress
 priority: 3
 milestone: live
 depends_on: []
 labels: []
+claimed_by: https://claude.ai/code/session_01HiwMvq8FMK98KU33YmuKxB
 adrs:
 - ADR-0018
