@@ -1,11 +1,12 @@
 id: MB-052
 title: 'site: roadmap staircase desc and caption say Genesis is in progress, waiting for its final check; state/roadmap.yaml and the roadmap cards say Genesis is done and Live is active'
 role: builder
-status: queued
+status: in_progress
 priority: 3
 milestone: live
 depends_on: []
 labels:
 - needs-human:release
+claimed_by: https://claude.ai/code/session_01HiwMvp17D9DhiiW2s9vL9f
 adrs:
 - ADR-0018
