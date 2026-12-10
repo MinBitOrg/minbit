@@ -1,7 +1,7 @@
 id: MB-049
 title: 'site: status row "world model v0" still says planned with MB-018, and the roadmap note says it "moves to state/roadmap.yaml with task MB-018"; MB-018 is done and state/roadmap.yaml exists'
 role: builder
-status: in_review
+status: done
 priority: 3
 milestone: live
 depends_on: []
