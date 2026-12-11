@@ -1,11 +1,12 @@
 id: MB-053
 title: 'site: refresh after #95'
 role: builder
-status: in_progress
+status: in_review
 priority: 3
 milestone: live
 depends_on: []
 labels: []
 claimed_by: https://claude.ai/code/session_01HiwMvrqQ9CwTaUG1PwUkaX
+pr: https://github.com/MinBitOrg/minbit/pull/138
 adrs:
 - ADR-0018
