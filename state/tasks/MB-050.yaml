@@ -1,7 +1,7 @@
 id: MB-050
 title: 'site: "Run your own" step lists the AI reviewers as CodeRabbit and Copilot; genesis/README.md says CodeRabbit and Sourcery, Copilot optional'
 role: builder
-status: in_review
+status: done
 priority: 3
 milestone: live
 depends_on: []
