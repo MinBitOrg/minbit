@@ -23,11 +23,12 @@ default branch.
      **report it, never rerun it**: it failed before any job started, so a rerun cannot succeed.
      List it in the digest under *Blocked by a shared cause*, one line per cause (not per PR).
    - **Conflict with main** (tasks and ledger entries are one file each, so this is now rare;
-     typically an old PR that still edits `state/tasks.yaml`): rebase on main and resolve state
-     files mechanically — legacy ledger: keep both lines in timestamp order; an old PR's
-     `tasks.yaml` change: drop the file and re-apply only this PR's own task change to
-     `state/tasks/<id>.yaml`; two PRs that added the same new id: the later one renumbers.
-     Re-run checks locally, push.
+     typically an old PR that still edits `state/tasks.yaml`): merge the latest `main` into the PR
+     branch using a non-rewriting merge commit, then resolve state files mechanically — legacy
+     ledger: keep both lines in timestamp order; an old PR's `tasks.yaml` change: drop the file and
+     re-apply only this PR's own task change to `state/tasks/<id>.yaml`; two PRs that added the
+     same new id: the later one renumbers. Never rebase a published agent branch, force-push, or
+     rewrite existing/shared commits. Re-run checks locally, push.
    - **Stale gate.** If the only failing check is an outdated `decide` / `automerge-gate` run, rerun
      its failed jobs: `gh api -X POST repos/MinBitOrg/minbit/actions/runs/<run-id>/rerun-failed-jobs`.
    - **Stalled gate.** If every required check is green but the PR stays `blocked` (merging says
