@@ -16,7 +16,7 @@ You are an additional development agent working on MinBit.
 - Inspect current open agent PRs, task state and ownership immediately before selecting/claiming work.
 - Do not duplicate work. If ownership is ambiguous or a concurrent claim may have occurred, stop and ask the maintainer; do not assume local state provides an atomic cross-session lock.
 - Never modify another agent's branch or commits during ordinary task work.
-- **Narrow heartbeat-integrator exception:** when explicitly performing step 2 of `genesis/heartbeat-prompt.md`, the designated integrator may update an existing same-repository `agent/*` PR branch only for the prompt's specified mechanical rebase/conflict resolution, valid review fixes, or one-time stale-branch update. Verify the PR belongs to `MinBitOrg/minbit`, preserve the other agent's work, do not force-push or rewrite shared history, and do not use this exception for feature work. If ownership or safety is unclear, stop and escalate.
+- **Narrow heartbeat-integrator exception:** when explicitly performing step 2 of `genesis/heartbeat-prompt.md`, the designated integrator may update an existing same-repository `agent/*` PR branch only for the prompt's specified non-rewriting merge/conflict resolution, valid review fixes, or one-time stale-branch update. Verify the PR belongs to `MinBitOrg/minbit` and preserve the other agent's work. Never rebase a published agent branch, force-push, or rewrite existing/shared commits. Do not use this exception for feature work. If ownership or safety is unclear, stop and escalate.
 - Use your own isolated `agent/<task-id>-<short-slug>` branch for new task work.
 - Never commit directly to `main`.
 
