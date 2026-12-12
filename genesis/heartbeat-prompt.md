@@ -23,11 +23,12 @@ default branch.
      **report it, never rerun it**: it failed before any job started, so a rerun cannot succeed.
      List it in the digest under *Blocked by a shared cause*, one line per cause (not per PR).
    - **Conflict with main** (tasks and ledger entries are one file each, so this is now rare;
-     typically an old PR that still edits `state/tasks.yaml`): rebase on main and resolve state
-     files mechanically — legacy ledger: keep both lines in timestamp order; an old PR's
-     `tasks.yaml` change: drop the file and re-apply only this PR's own task change to
-     `state/tasks/<id>.yaml`; two PRs that added the same new id: the later one renumbers.
-     Re-run checks locally, push.
+     typically an old PR that still edits `state/tasks.yaml`): merge the latest `main` into the PR
+     branch using a non-rewriting merge commit, then resolve state files mechanically — legacy
+     ledger: keep both lines in timestamp order; an old PR's `tasks.yaml` change: drop the file and
+     re-apply only this PR's own task change to `state/tasks/<id>.yaml`; two PRs that added the
+     same new id: the later one renumbers. Never rebase a published agent branch, force-push, or
+     rewrite existing/shared commits. Re-run checks locally, push.
    - **Stale gate.** If the only failing check is an outdated `decide` / `automerge-gate` run, rerun
      its failed jobs: `gh api -X POST repos/MinBitOrg/minbit/actions/runs/<run-id>/rerun-failed-jobs`.
    - **Stalled gate.** If every required check is green but the PR stays `blocked` (merging says
@@ -85,18 +86,26 @@ default branch.
      `--task site-audit --outcome pr_opened` (`done` when it found nothing; the PR then holds only
      the ledger entry, which is how the next run knows the audit happened).
    - **Site refresh queue** (MB-033, layer 3). Also, once per run and only when no open PR from
-     this repository (not a fork) comes from branch `agent/site-refresh-queue`:
+     this repository (not a fork) comes from the legacy branch `agent/site-refresh-queue` or a
+     timestamped branch starting `agent/site-refresh-queue-`:
      ```
      scripts/merged-files.sh "$(date -u -d '7 days ago' +%FT%TZ)" > merged-files.json &&
        python3 scripts/check-site.py --cited > cited.txt &&
        minbit site-refresh --merged merged-files.json --cited cited.txt --prs open-prs.json \
          --not-before 2026-12-08T01:46:00Z
      ```
-     It queues `site: refresh after #N` for each PR merged in the last 7 days that changed a file
-     the page cites or `docs/`, unless a task with that title exists. If `git status --porcelain state/tasks` then shows new files (also
-     ones an interrupted earlier run left), commit them and a ledger entry (`--task site-refresh
-     --outcome pr_opened`) on branch `agent/site-refresh-queue` and open an unlabeled PR. If a step fails, queue nothing and
-     note it in the digest: the next run catches up, since queueing is idempotent.
+     Before running `minbit site-refresh`, remember the current branch, fetch the latest `main`,
+     and create a fresh branch from `origin/main` named
+     `agent/site-refresh-queue-<UTC run timestamp>` (for example
+     `agent/site-refresh-queue-20261212T193000Z`). Run the command on that branch so newly
+     generated task files cannot accidentally include commits from the task PR branch. If
+     `git status --porcelain state/tasks` then shows new files (including files left by an interrupted
+     earlier run), commit only the queue task files and a ledger entry
+     (`--task site-refresh --outcome pr_opened`) there, and open an unlabeled PR. If no files were
+     created, return to the branch you remembered and delete the unused local queue branch. Never
+     reuse an earlier queue branch, including the legacy `agent/site-refresh-queue` branch; every
+     run that opens a queue PR uses a new timestamped branch.
+     If a step fails, queue nothing and note it in the digest: the next run catches up, since queueing is idempotent.
    - If it returns nothing (exit 3), run the **planner** role once: refine the next roadmap item into
      tasks (PR adding files to `state/tasks/`), then stop.
    - If it exits 4, the `until-done` milestone is finished and `next` has set the mode to `stopped`:

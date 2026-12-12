@@ -67,7 +67,7 @@ Workspace 1─* Project 1─* Milestone 1─* Task *─* Decision (ADR)
 5. **One task, one file.** The file name is the task id (`state/tasks/MB-018.yaml` holds `id: MB-018`;
    CI checks they match). An agent only writes the file of the task it works on, plus new task
    files when planning, so parallel PRs no longer conflict on a shared tasks file. A new task id is
-   the highest existing id + 1; if two open PRs pick the same id, the later one renumbers on rebase.
+   the highest existing id + 1; if two open PRs pick the same id, the later one renumbers in a non-rewriting merge commit.
 
 Implemented by MB-018: schemas in `state/schema/` (`task`, `projects`, `roadmap`), see
 [`docs/world-model/`](../world-model/). The ledger rule checks only `MB-NNN` task names; other
