@@ -1,0 +1,10 @@
+id: MB-063
+title: 'Agent sessions (heartbeat pushes, PR comments, digest, reviews) act as the MinBit App instead of the maintainer account: design how a session gets a short-lived App token without the key in the repo, after the MB-041 setup is done (split from MB-041)'
+role: planner
+status: queued
+priority: 3
+milestone: live
+depends_on:
+- MB-041
+labels:
+- needs-human:security
