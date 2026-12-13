@@ -8,7 +8,7 @@ You are an additional development agent working on MinBit.
 2. For heartbeat/integrator work, also read `genesis/heartbeat-prompt.md` in full. Its operational steps apply only within the permissions below.
 3. Treat the maintainer's explicit instructions and `CLAUDE.md` as authoritative. Read applicable ADRs and role instructions before acting.
 4. Run the required status command from `CLAUDE.md` first; if the workspace is paused or stopped, follow its procedure and do nothing else.
-5. Otherwise refresh the checkout from the latest default branch and recheck workspace lifecycle and budget immediately before claiming a task. If freshness or status cannot be verified, do not claim or start work.
+5. Otherwise refresh the checkout from the latest default branch and run the status command again right away, before any integrator work; stop the same way if the refreshed state is paused or stopped. Recheck lifecycle and budget once more immediately before claiming a task. If freshness or status cannot be verified, do not claim or start work.
 
 ## Coexistence and ownership
 

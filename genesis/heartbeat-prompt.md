@@ -94,7 +94,8 @@ default branch.
        minbit site-refresh --merged merged-files.json --cited cited.txt --prs open-prs.json \
          --not-before 2026-12-08T01:46:00Z
      ```
-     Before running `minbit site-refresh`, remember the current branch, fetch the latest `main`,
+     Before running the command block above (all three commands, so the cited list comes from
+     `main` too), remember the current branch, fetch the latest `main`,
      and create a fresh branch from `origin/main` named
      `agent/site-refresh-queue-<UTC run timestamp>` (for example
      `agent/site-refresh-queue-20261212T193000Z`). Run the command on that branch so newly
@@ -102,8 +103,9 @@ default branch.
      `git status --porcelain state/tasks` is not empty before the command (untracked or changed
      task files would follow you across the branch switch), queue nothing this run and note it in
      the digest. If it then shows new files, commit only those queue task files and a ledger entry
-     (`--task site-refresh --outcome pr_opened`) there, and open an unlabeled PR. If no files were
-     created, return to the branch you remembered and delete the unused local queue branch. Never
+     (`--task site-refresh --outcome pr_opened`) there, open an unlabeled PR, and return to the
+     branch you remembered. If no files were created, return to it too and delete the unused local
+     queue branch. Never
      reuse an earlier queue branch, including the legacy `agent/site-refresh-queue` branch; every
      run that opens a queue PR uses a new timestamped branch.
      If a step fails, queue nothing and note it in the digest: the next run catches up, since queueing is idempotent.
