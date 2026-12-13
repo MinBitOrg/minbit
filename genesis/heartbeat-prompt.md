@@ -99,8 +99,9 @@ default branch.
      `agent/site-refresh-queue-<UTC run timestamp>` (for example
      `agent/site-refresh-queue-20261212T193000Z`). Run the command on that branch so newly
      generated task files cannot accidentally include commits from the task PR branch. If
-     `git status --porcelain state/tasks` then shows new files (including files left by an interrupted
-     earlier run), commit only the queue task files and a ledger entry
+     `git status --porcelain state/tasks` is not empty before the command (untracked or changed
+     task files would follow you across the branch switch), queue nothing this run and note it in
+     the digest. If it then shows new files, commit only those queue task files and a ledger entry
      (`--task site-refresh --outcome pr_opened`) there, and open an unlabeled PR. If no files were
      created, return to the branch you remembered and delete the unused local queue branch. Never
      reuse an earlier queue branch, including the legacy `agent/site-refresh-queue` branch; every
