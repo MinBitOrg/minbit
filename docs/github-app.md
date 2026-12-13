@@ -14,12 +14,14 @@ no second App; `minbit-review` stays advisory ([proposal](proposals/2026-12-09-r
 
 ## What changes now (this PR)
 
-`automerge.yml` (`decide` job) mints an installation token with
-[`actions/create-github-app-token@v1`](https://github.com/actions/create-github-app-token) **only
-when the repository variable `MINBIT_APP_ID` is set**, and uses it for one call: enabling auto-merge.
+`automerge.yml` (`decide` job) mints an installation token **only when the repository variable
+`MINBIT_APP_ID` is set**, inline with `openssl` and `curl` (no third-party action sees the key). The
+token is limited to this repository and to `contents` + `pull_requests` write, whatever else the
+App may hold, and is used for one call: enabling auto-merge.
 Reading the PR, copying labels and revoking auto-merge keep `GITHUB_TOKEN`. Without the variable the
-step is skipped and behaviour is exactly as before. If the variable is set but the key is missing or
-wrong, the step fails, so `automerge-gate` fails closed (no merge until fixed).
+step is skipped and behaviour is exactly as before. If the variable is set but minting fails (empty
+or wrong key, App not installed), the step logs a warning and the decision runs with `GITHUB_TOKEN`
+as before, so it still revokes auto-merge where it must; that merge then starts no `push` runs.
 
 Nothing changes in the ruleset: `automerge-gate` is still the check from GitHub Actions (`15368`).
 
@@ -57,8 +59,8 @@ run exists for the `main` commit) and can be removed in a later PR.
 
 - **Identity, not trust** (from the proposal): the App key gives a separate GitHub identity, not an
   independent reviewer. CodeRabbit and Sourcery stay the review evidence for auto-merge.
-- `create-github-app-token` is a new third-party action (GitHub-maintained), hence
-  `needs-human:dependency` on this PR. It is referenced by its major tag, like the other actions
-  in this repository.
+- No new dependency: the runner's own `openssl`, `curl` and `jq` mint the token.
+- Until a merge has been seen to start `push` runs, the site and heartbeat docs still describe
+  `GITHUB_TOKEN` merges (manual `pages.yml` dispatch); they are updated once that is verified.
 - To switch the App off: delete the variable `MINBIT_APP_ID`. To revoke it: uninstall the App or
   delete its key.
