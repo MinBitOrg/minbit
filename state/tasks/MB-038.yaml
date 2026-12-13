@@ -1,7 +1,7 @@
 id: MB-038
 title: 'Proposal: a separate reviewer identity (GitHub App or bot account) so the reviewer can submit real approvals and its verdict can become a required check (reviewer v1 proposal 1)'
 role: planner
-status: in_review
+status: done
 priority: 3
 milestone: live
 depends_on: []
