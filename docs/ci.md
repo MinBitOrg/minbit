@@ -43,6 +43,10 @@ status with the same name posted by anything else does not satisfy it.
 GitHub then merges once every check above is green. Labeled PRs wait for the maintainer (see
 [CLAUDE.md §3](../CLAUDE.md)).
 
+Auto-merge is enabled with `GITHUB_TOKEN`, so the merge starts no `push` workflows. Once the
+maintainer sets up the MinBit GitHub App, `decide` enables it with the App's token instead (MB-041,
+[setup](github-app.md)); until the variable `MINBIT_APP_ID` exists nothing changes.
+
 Without review evidence the gate still passes, so a human can merge, but auto-merge stays off.
 The decision runs again when a reviewer check completes on the PR's current head (`check_run`
 event), so a PR auto-merges as soon as a late review lands. *Not yet verified:* GitHub may not start

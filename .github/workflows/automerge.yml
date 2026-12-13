@@ -120,9 +120,23 @@ jobs:
       cancel-in-progress: false
     runs-on: ubuntu-latest
     steps:
+      # MB-041: when the maintainer has set up the MinBit GitHub App (docs/github-app.md), auto-merge
+      # is enabled with its token, so the merge is the App's and starts `push` workflows (pages,
+      # ci) that a GITHUB_TOKEN merge does not. Until then this step is skipped and nothing changes.
+      # Missing or wrong key with the variable set: this step fails, so the gate fails closed.
+      - name: Mint a MinBit App token (only when configured)
+        id: app
+        if: vars.MINBIT_APP_ID != ''
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ vars.MINBIT_APP_ID }}
+          private-key: ${{ secrets.MINBIT_APP_PRIVATE_KEY }}
+
       - name: Enable or disable auto-merge
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Used only to enable auto-merge (last line below); every read and revocation keeps GITHUB_TOKEN.
+          MERGE_TOKEN: ${{ steps.app.outputs.token || secrets.GITHUB_TOKEN }}
           PR: ${{ needs.gate.outputs.pr }}
           HEAD_SHA: ${{ needs.gate.outputs.head-sha }}
           REPO: ${{ github.repository }}
@@ -268,7 +282,8 @@ jobs:
             exit 1
           fi
           # Bind auto-merge to the reviewed commit: GitHub refuses it if the head moves on.
-          gh pr merge "$PR" --repo "$REPO" --auto --squash --match-head-commit "$HEAD_SHA"
+          # MERGE_TOKEN is the MinBit App's token when configured (MB-041), else GITHUB_TOKEN.
+          GH_TOKEN="$MERGE_TOKEN" gh pr merge "$PR" --repo "$REPO" --auto --squash --match-head-commit "$HEAD_SHA"
 
       - name: Complete this run's merge gate
         if: always()
