@@ -9,4 +9,4 @@ depends_on:
 labels:
 - needs-human:security
 claimed_by: https://claude.ai/code/session_01HiwMvrXjzdzw1R5nTPrtg6
-pr: https://github.com/MinBitOrg/minbit/pull/PRNUM
+pr: https://github.com/MinBitOrg/minbit/pull/141
