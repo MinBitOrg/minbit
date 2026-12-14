@@ -979,7 +979,11 @@ impl State {
         if !unmet.is_empty() {
             bail!(
                 "task {id} depends on {} (must be done or cancelled first)",
-                unmet.join(", ")
+                unmet
+                    .iter()
+                    .map(|d| d.escape_debug().to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ")
             );
         }
         let t = self.task_mut(id)?;
@@ -2017,6 +2021,13 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
             "unknown id is unmet: {err}"
         );
 
+        s.tasks.tasks[1].depends_on.pop();
+        s.tasks.tasks[1].depends_on.push("MB-\u{1b}[2J".into());
+        let err = s.claim("MB-002", "session-1").unwrap_err().to_string();
+        assert!(
+            !err.contains('\u{1b}'),
+            "control characters escaped: {err:?}"
+        );
         s.tasks.tasks[1].depends_on.pop();
         s.claim("MB-002", "session-1").unwrap();
 
