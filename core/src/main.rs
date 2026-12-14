@@ -34,7 +34,7 @@ enum Cmd {
         #[arg(long)]
         prs: Option<String>,
     },
-    /// Claim a queued task for a session
+    /// Claim a queued task for a session (its depends_on must be done or cancelled)
     Claim {
         task: String,
         #[arg(long)]

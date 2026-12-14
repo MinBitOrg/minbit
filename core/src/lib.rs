@@ -134,6 +134,21 @@ fn is_task_id(s: &str) -> bool {
         .is_some_and(|n| n.len() >= 3 && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
+/// The ids in `t.depends_on` whose task is not `done` or `cancelled` (an id missing from `status`
+/// counts as not done), in the order listed. Empty means the task may start.
+fn unmet_dependencies<'a>(t: &'a Task, status: &HashMap<String, Status>) -> Vec<&'a str> {
+    t.depends_on
+        .iter()
+        .filter(|d| {
+            !matches!(
+                status.get(d.as_str()),
+                Some(Status::Done | Status::Cancelled)
+            )
+        })
+        .map(String::as_str)
+        .collect()
+}
+
 /// Sort key for task ids: numeric suffix first (so `MB-1000` follows `MB-999`), then the id.
 fn task_order(id: &str) -> (u64, &str) {
     let n = id
@@ -910,6 +925,15 @@ impl State {
             .with_context(|| format!("no task with id {id}"))
     }
 
+    /// Every task's status, keyed by task id (an owned map, so callers may mutate tasks after).
+    fn status_by_id(&self) -> HashMap<String, Status> {
+        self.tasks
+            .tasks
+            .iter()
+            .map(|t| (t.id.clone(), t.status))
+            .collect()
+    }
+
     /// The next task an agent should pick up: queued, dependencies done, in the active milestone
     /// (if one is set), lowest priority number first, then lowest id.
     pub fn next_task(&self) -> Option<&Task> {
@@ -919,30 +943,21 @@ impl State {
     /// Like [`State::next_task`], but skips queued tasks that already have an open agent PR in
     /// `prs` (see [`PrInfo::is_open_for`]), so two runs never work on the same task.
     pub fn next_task_with_prs(&self, prs: &[PrInfo]) -> Option<&Task> {
-        let status: HashMap<&str, Status> = self
-            .tasks
-            .tasks
-            .iter()
-            .map(|t| (t.id.as_str(), t.status))
-            .collect();
+        let status = self.status_by_id();
         let milestone = self.workspace.lifecycle.milestone.as_deref();
         self.tasks
             .tasks
             .iter()
             .filter(|t| t.status == Status::Queued)
             .filter(|t| milestone.is_none() || t.milestone.as_deref() == milestone)
-            .filter(|t| {
-                t.depends_on.iter().all(|d| {
-                    matches!(
-                        status.get(d.as_str()),
-                        Some(Status::Done | Status::Cancelled)
-                    )
-                })
-            })
+            .filter(|t| unmet_dependencies(t, &status).is_empty())
             .filter(|t| !prs.iter().any(|p| p.is_open_for(t)))
             .min_by(|a, b| a.priority.cmp(&b.priority).then_with(|| a.id.cmp(&b.id)))
     }
 
+    /// Mark a queued task `in_progress` for `session`. Refuses when the workspace is not accepting
+    /// work, the task is not queued, or any of its `depends_on` is not `done` or `cancelled`
+    /// (an unknown id counts as not done), so a claim follows the same rule as `next`.
     pub fn claim(&mut self, id: &str, session: &str) -> Result<()> {
         if !self.workspace.lifecycle.mode.accepts_work() {
             bail!(
@@ -950,10 +965,28 @@ impl State {
                 self.workspace.lifecycle.mode
             );
         }
-        let t = self.task_mut(id)?;
+        let status = self.status_by_id();
+        let t = self
+            .tasks
+            .tasks
+            .iter()
+            .find(|t| t.id == id)
+            .with_context(|| format!("no task with id {id}"))?;
         if t.status != Status::Queued {
             bail!("task {id} is {:?}, not queued", t.status);
         }
+        let unmet = unmet_dependencies(t, &status);
+        if !unmet.is_empty() {
+            bail!(
+                "task {id} depends on {} (must be done or cancelled first)",
+                unmet
+                    .iter()
+                    .map(|d| d.escape_debug().to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            );
+        }
+        let t = self.task_mut(id)?;
         t.status = Status::InProgress;
         t.claimed_by = Some(session.to_string());
         Ok(())
@@ -1970,6 +2003,39 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
         s.set_mode(Mode::UntilDone, None);
         s.claim("MB-001", "session-1").unwrap();
         assert!(s.claim("MB-001", "session-2").is_err(), "already claimed");
+    }
+
+    #[test]
+    fn claim_refuses_unmet_dependencies() {
+        let (_tmp, mut s) = fixture();
+        let err = s.claim("MB-002", "session-1").unwrap_err().to_string();
+        assert!(err.contains("depends on MB-001"), "{err}");
+        assert_eq!(s.tasks.tasks[1].status, Status::Queued, "left untouched");
+        assert!(s.tasks.tasks[1].claimed_by.is_none());
+
+        s.tasks.tasks[1].depends_on.push("MB-999".into());
+        s.set_status("MB-001", Status::Done, None).unwrap();
+        let err = s.claim("MB-002", "session-1").unwrap_err().to_string();
+        assert!(
+            err.contains("depends on MB-999"),
+            "unknown id is unmet: {err}"
+        );
+
+        s.tasks.tasks[1].depends_on.pop();
+        s.tasks.tasks[1].depends_on.push("MB-\u{1b}[2J".into());
+        let err = s.claim("MB-002", "session-1").unwrap_err().to_string();
+        assert!(
+            !err.contains('\u{1b}'),
+            "control characters escaped: {err:?}"
+        );
+        s.tasks.tasks[1].depends_on.pop();
+        s.claim("MB-002", "session-1").unwrap();
+
+        // Cancelled counts as finished, like `next`.
+        let (_tmp, mut s) = fixture();
+        s.set_status("MB-001", Status::Cancelled, None).unwrap();
+        s.claim("MB-002", "session-1").unwrap();
+        assert_eq!(s.tasks.tasks[1].status, Status::InProgress);
     }
 
     #[test]
