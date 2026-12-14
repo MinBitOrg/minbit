@@ -95,7 +95,8 @@ before the window ended. You have to decide what to do about that (see [Decision
 
 **Validated: digest.** [Issue #15](https://github.com/MinBitOrg/minbit/issues/15) is open, and its
 body holds only today's digest ("Mon 14 Dec 2026 (09:20 CET)"). Each run overwrites the body, and
-the REST API has no edit history. The GraphQL `userContentEdits` call is not available in this
+the REST API has no edit history: `issues/15/timeline` and `issues/15/events` return no `edited`
+events (only 18 `cross-referenced`, 2 `referenced` and 1 `labeled`; checked 14 Dec). The GraphQL `userContentEdits` call is not available in this
 environment. **So none of the 22 digest dates could be verified.** In the ledger, only the
 6 Dec 08:18 UTC entry mentions a digest ("Digest refreshed").
 
