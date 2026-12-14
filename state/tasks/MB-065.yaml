@@ -1,10 +1,11 @@
 id: MB-065
 title: 'site: refresh after #139'
 role: builder
-status: queued
+status: in_progress
 priority: 3
 milestone: live
 depends_on: []
 labels: []
+claimed_by: https://claude.ai/code/session_01HiwMvoFvuHm28Ak8bMAqiY
 adrs:
 - ADR-0018
