@@ -524,6 +524,38 @@ pub fn now() -> String {
     Local::now().to_rfc3339_opts(SecondsFormat::Secs, false)
 }
 
+/// ADR-0016 §4: move to Claude Max when usage limits stop **more than** this many heartbeats
+/// in a week.
+pub const UPGRADE_TRIGGER_THRESHOLD: usize = 5;
+
+/// Number of `rate_limited` ledger entries in the 7 days ending at `now` (both ends included).
+/// Entries whose `ts` does not parse are ignored.
+pub fn rate_limited_last_7_days(ledger: &[LedgerEntry], now: DateTime<FixedOffset>) -> usize {
+    let start = now - chrono::Duration::days(7);
+    ledger
+        .iter()
+        .filter(|e| e.outcome == Outcome::RateLimited)
+        .filter(|e| {
+            DateTime::<FixedOffset>::parse_from_rfc3339(&e.ts).is_ok_and(|t| start <= t && t <= now)
+        })
+        .count()
+}
+
+/// The usage-note line flagging that the ADR-0016 upgrade trigger may be met (MB-072), or `None`
+/// while `rate_limited` runs in the 7 days ending at `now` stay at or below
+/// [`UPGRADE_TRIGGER_THRESHOLD`]. The ledger does not tell heartbeats from maintainer-started
+/// sessions, so the count is an upper bound and the line says "may be met".
+pub fn upgrade_trigger_flag(ledger: &[LedgerEntry], now: DateTime<FixedOffset>) -> Option<String> {
+    let n = rate_limited_last_7_days(ledger, now);
+    (n > UPGRADE_TRIGGER_THRESHOLD).then(|| {
+        format!(
+            "- ⚠️ upgrade trigger may be met: {n} rate_limited runs in the last 7 days \
+             (ADR-0016: more than {UPGRADE_TRIGGER_THRESHOLD} heartbeats stopped by limits); \
+             the count includes non-heartbeat sessions"
+        )
+    })
+}
+
 /// Replace `path` with `contents` atomically: write a temporary file in the same directory,
 /// flush it to disk, then rename it over `path`. Readers see either the old or the new file,
 /// never a partial one. On error the temporary file is removed and `path` is left untouched.
@@ -1192,10 +1224,13 @@ impl State {
     /// the human, and usage notes. Ledger entries whose `ts` does not parse are ignored.
     /// With `merged` (MB-025), usage notes also list the PRs merged at or after `since` without a
     /// completed AI review on their merged head; a PR whose `merged_at` does not parse is listed.
+    /// Usage notes also carry the ADR-0016 flag ([`upgrade_trigger_flag`]) for the 7 days
+    /// ending at `now`, whatever `since` is.
     pub fn digest(
         &self,
         ledger: &[LedgerEntry],
         since: DateTime<FixedOffset>,
+        now: DateTime<FixedOffset>,
         merged: Option<&[MergedPr]>,
     ) -> String {
         let recent: Vec<&LedgerEntry> = ledger
@@ -1298,6 +1333,7 @@ impl State {
         if limited > 0 || skipped > 0 {
             usage.push(format!("- rate_limited: {limited} · skipped: {skipped}"));
         }
+        usage.extend(upgrade_trigger_flag(ledger, now));
         if let Some(merged) = merged {
             let unreviewed: Vec<String> = merged
                 .iter()
@@ -1340,7 +1376,14 @@ impl State {
     /// Render a usage summary (Markdown) of the ledger entries at or after `since`: runs per
     /// outcome, per model and per usage estimate, plus rate-limit hits next to the budget's
     /// upgrade trigger. Ledger entries whose `ts` does not parse are ignored.
-    pub fn usage_summary(&self, ledger: &[LedgerEntry], since: DateTime<FixedOffset>) -> String {
+    /// Adds the ADR-0016 flag ([`upgrade_trigger_flag`]) for the 7 days ending at `now`,
+    /// whatever `since` is.
+    pub fn usage_summary(
+        &self,
+        ledger: &[LedgerEntry],
+        since: DateTime<FixedOffset>,
+        now: DateTime<FixedOffset>,
+    ) -> String {
         let recent: Vec<&LedgerEntry> = ledger
             .iter()
             .filter(|e| {
@@ -1403,6 +1446,10 @@ impl State {
             out.push_str(&format!(" · upgrade trigger: _{t}_"));
         }
         out.push('\n');
+        if let Some(flag) = upgrade_trigger_flag(ledger, now) {
+            out.push_str(&flag);
+            out.push('\n');
+        }
         out
     }
 
@@ -2288,7 +2335,7 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
             mk("garbage", Outcome::Done, Some("bad"), None),
         ];
         let since = DateTime::parse_from_rfc3339("2026-11-13T12:00:00+00:00").unwrap();
-        let md = s.usage_summary(&ledger, since);
+        let md = s.usage_summary(&ledger, since, since);
         assert!(md.contains("- runs: 3 ·"), "{md}");
         assert!(
             md.contains("- outcomes: pr_opened 1 · rate_limited 1 · skipped 1"),
@@ -2310,9 +2357,58 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
     fn usage_summary_empty_window() {
         let (_tmp, s) = fixture();
         let since = DateTime::parse_from_rfc3339("2026-11-13T12:00:00+00:00").unwrap();
-        let md = s.usage_summary(&[], since);
+        let md = s.usage_summary(&[], since, since);
         assert!(md.contains("- runs: 0 ·"), "{md}");
         assert!(md.contains("- models: _none_"), "{md}");
+    }
+
+    #[test]
+    fn upgrade_trigger_flag_above_threshold_in_last_7_days() {
+        let (_tmp, s) = fixture();
+        let mk = |ts: &str, outcome| LedgerEntry {
+            ts: ts.into(),
+            task: "T".into(),
+            session: None,
+            outcome,
+            summary: "x".into(),
+            pr: None,
+            model: None,
+            usage_estimate: None,
+        };
+        let now = DateTime::parse_from_rfc3339("2026-12-15T12:00:00+00:00").unwrap();
+        // 5 in the window: exactly the threshold, not above it.
+        let mut ledger: Vec<LedgerEntry> = [
+            "2026-12-08T12:00:00+00:00", // window start, included
+            "2026-12-10T09:00:00+00:00",
+            "2026-12-12T09:00:00+00:00",
+            "2026-12-14T09:00:00+00:00",
+            "2026-12-15T12:00:00+00:00", // now, included
+        ]
+        .iter()
+        .map(|ts| mk(ts, Outcome::RateLimited))
+        .collect();
+        ledger.push(mk("2026-12-08T11:59:59+00:00", Outcome::RateLimited)); // too old
+        ledger.push(mk("2026-12-15T12:00:01+00:00", Outcome::RateLimited)); // after now
+        ledger.push(mk("garbage", Outcome::RateLimited));
+        ledger.push(mk("2026-12-14T10:00:00+00:00", Outcome::Skipped));
+        assert_eq!(rate_limited_last_7_days(&ledger, now), 5);
+        assert_eq!(upgrade_trigger_flag(&ledger, now), None);
+        let since = DateTime::parse_from_rfc3339("2026-12-14T00:00:00+00:00").unwrap();
+        assert!(!s.usage_summary(&ledger, since, now).contains("may be met"));
+        assert!(!s.digest(&ledger, since, now, None).contains("may be met"));
+
+        // A sixth one crosses it; the flag ignores `since` and counts the last 7 days.
+        ledger.push(mk("2026-12-11T09:00:00+00:00", Outcome::RateLimited));
+        let flag = upgrade_trigger_flag(&ledger, now).unwrap();
+        assert!(
+            flag.starts_with("- ⚠️ upgrade trigger may be met: 6 rate_limited runs"),
+            "{flag}"
+        );
+        assert!(flag.contains("includes non-heartbeat sessions"), "{flag}");
+        let md = s.usage_summary(&ledger, since, now);
+        assert!(md.contains(&format!("{flag}\n")), "{md}");
+        let md = s.digest(&ledger, since, now, None);
+        assert!(md.contains(&format!("{flag}\n")), "{md}");
     }
 
     #[test]
@@ -2352,7 +2448,7 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
             mk("not a date", "BAD", Outcome::Done),
         ];
         let since = DateTime::parse_from_rfc3339("2026-11-16T12:00:00+00:00").unwrap();
-        let md = s.digest(&ledger, since, None);
+        let md = s.digest(&ledger, since, since, None);
         assert!(md.contains("- **MB-001** MB-001 summary"), "{md}");
         assert!(!md.contains("OLD") && !md.contains("BAD"), "{md}");
         assert!(
@@ -2402,7 +2498,7 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
         );
         assert!(parse_merged_prs("[]").unwrap().is_empty());
         let since = DateTime::parse_from_rfc3339("2026-12-05T00:00:00Z").unwrap();
-        let md = s.digest(&[], since, Some(&merged));
+        let md = s.digest(&[], since, since, Some(&merged));
         assert!(
             md.contains(
                 "- ⚠️ merged without any AI review: \
@@ -2413,9 +2509,9 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
         );
         assert!(!md.contains("#30"), "merged before since: {md}");
 
-        let md = s.digest(&[], since, Some(&merged[1..3]));
+        let md = s.digest(&[], since, since, Some(&merged[1..3]));
         assert!(md.contains("- merged without any AI review: none"), "{md}");
-        let md = s.digest(&[], since, None);
+        let md = s.digest(&[], since, since, None);
         assert!(!md.contains("AI review"), "{md}");
     }
 

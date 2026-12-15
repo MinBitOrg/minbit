@@ -368,7 +368,8 @@ fn main() -> Result<()> {
                     parse_merged_prs(&json).with_context(|| format!("in {}", p.display()))
                 })
                 .transpose()?;
-            print!("{}", state.digest(&ledger, since, merged.as_deref()));
+            let now = Local::now().fixed_offset();
+            print!("{}", state.digest(&ledger, since, now, merged.as_deref()));
         }
         Cmd::Usage { since, days } => {
             let since = match since {
@@ -385,7 +386,8 @@ fn main() -> Result<()> {
                 }
             };
             let ledger = state.read_ledger()?;
-            print!("{}", state.usage_summary(&ledger, since));
+            let now = Local::now().fixed_offset();
+            print!("{}", state.usage_summary(&ledger, since, now));
         }
         Cmd::SiteRefresh {
             merged,
