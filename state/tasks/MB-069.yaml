@@ -1,10 +1,12 @@
 id: MB-069
 title: 'site: terminal sample is labelled "real output, 7 dec 2026", but the minbit status / minbit next block is regenerated at every deploy, so the date is stale (core/src/site.rs cli block)'
 role: builder
-status: queued
+status: in_review
 priority: 3
 milestone: live
 depends_on: []
 labels: []
+claimed_by: https://claude.ai/code/session_01HiwMvrXkkEJGpzNnHbYF2w
+pr: https://github.com/MinBitOrg/minbit/pull/166
 adrs:
 - ADR-0018
