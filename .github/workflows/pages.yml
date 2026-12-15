@@ -47,7 +47,11 @@ jobs:
       contents: read
       pull-requests: read
     steps:
+      # No token in .git/config: cargo runs the checked-out code, and only the PR-listing step
+      # below gets the token.
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -59,7 +63,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" > "$RUNNER_TEMP/open-prs.json"; then
+          if gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" --paginate > "$RUNNER_TEMP/open-prs.json"; then
             echo "PRS_ARG=--prs=$RUNNER_TEMP/open-prs.json" >> "$GITHUB_ENV"
           else
             echo "::warning::could not list open PRs; the minbit next sample runs without --prs"
