@@ -1,0 +1,14 @@
+# Live DoD: "the Pro-to-Max upgrade trigger is checked automatically". Today `minbit usage` and the
+# digest print the rate_limited count next to the trigger text but never say whether it is met.
+# ADR-0016 counts heartbeats stopped by limits; the ledger does not tell heartbeats from
+# maintainer-started sessions, so the flag is an upper bound ("may be met") and says so (CodeRabbit, #172).
+id: MB-072
+title: 'Usage: minbit usage and minbit digest flag "upgrade trigger may be met" when rate_limited runs in the last 7 days exceed the ADR-0016 threshold (5), noting the count includes non-heartbeat sessions, with tests; no new state field'
+role: builder
+status: queued
+priority: 2
+milestone: live
+depends_on: []
+labels: []
+adrs:
+- ADR-0016
