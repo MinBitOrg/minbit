@@ -6,7 +6,5 @@ priority: 3
 milestone: live
 depends_on: []
 labels: []
-claimed_by: null
-pr: null
 adrs:
 - ADR-0018

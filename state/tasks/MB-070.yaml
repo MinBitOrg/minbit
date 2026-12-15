@@ -7,7 +7,5 @@ milestone: live
 depends_on: []
 labels:
 - needs-human:release
-claimed_by: null
-pr: null
 adrs:
 - ADR-0018
