@@ -1,0 +1,10 @@
+id: MB-071
+title: 'site: "Run your own" step 5 says the first tasks are seeded as issues; tasks live in state/tasks/ and issues only mirror them (genesis/README.md, scripts/sync-issues.py), and the step has no src link'
+role: builder
+status: queued
+priority: 3
+milestone: live
+depends_on: []
+labels: []
+adrs:
+- ADR-0018
