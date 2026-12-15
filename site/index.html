@@ -536,7 +536,7 @@ MB-028 [builder] p1 — Automerge gate fails closed: an agent PR auto-merges onl
         <li>Allow auto-merge (squash only), delete branches on merge, and set Pages to deploy from GitHub Actions.</li>
         <li>Apply the merge gate ruleset: pull request required, plus the <code>rust</code>, <code>state</code>, <code>portal</code>, <code>CodeRabbit</code> and <code>automerge-gate</code> checks. <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/docs/ci.md">docs/ci.md</a></li>
         <li>Install the AI reviewers: CodeRabbit and Sourcery (Copilot code review is optional and does not count for auto-merge).</li>
-        <li>Create the labels and seed the first tasks as issues with the two scripts in <code>scripts/</code>.</li>
+        <li>Create the labels and mirror the tasks as issues with the two scripts in <code>scripts/</code>. The tasks themselves live in <code>state/tasks/</code>; the issues only mirror them. <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/scripts/sync-issues.py">scripts/sync-issues.py</a></li>
         <li>Start a session with the genesis prompt; it verifies the checklist and fixes what it can. <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/genesis/genesis-prompt.md">genesis-prompt.md</a></li>
         <li>Schedule the heartbeat with the heartbeat prompt. <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/genesis/heartbeat-prompt.md">heartbeat-prompt.md</a></li>
       </ol>
