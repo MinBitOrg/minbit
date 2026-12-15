@@ -62,7 +62,8 @@ MB-035 build them (milestone `live`).
 ### Rules for each layer
 
 - **Generated parts** sit between `<!-- minbit:NAME -->` and `<!-- /minbit:NAME -->` markers in
-  `index.html`: `cli` (`minbit status` and `minbit next`), `status` (rows derived from
+  `index.html`: `cli` (`minbit status` and `minbit next`; the deploy passes the open PRs, so
+  `next` skips tasks that already have one), `status` (rows derived from
   `state/workspace.yaml`, the task list and the ledger; the hand-written rows below it are not
   generated), `runs` (last five ledger entries), `roadmap` (each milestone with its definition
   of done and task counts), and the two progress pictures `runs-art` and `tasks-art` (whole
