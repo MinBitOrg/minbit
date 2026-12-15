@@ -1,0 +1,12 @@
+id: MB-069
+title: 'site: terminal sample is labelled "real output, 7 dec 2026", but the minbit status / minbit next block is regenerated at every deploy, so the date is stale (core/src/site.rs cli block)'
+role: builder
+status: queued
+priority: 3
+milestone: live
+depends_on: []
+labels: []
+claimed_by: null
+pr: null
+adrs:
+- ADR-0018

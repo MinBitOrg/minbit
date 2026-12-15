@@ -1,0 +1,13 @@
+id: MB-070
+title: 'site: the minbit next sample names a task that already has an open PR (MB-041, #141), while step 3 says next skips such tasks; the deploy runs next without --prs (core/src/site.rs cli block)'
+role: builder
+status: queued
+priority: 3
+milestone: live
+depends_on: []
+labels:
+- needs-human:release
+claimed_by: null
+pr: null
+adrs:
+- ADR-0018
