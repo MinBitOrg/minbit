@@ -110,7 +110,9 @@ default branch.
      run that opens a queue PR uses a new timestamped branch.
      If a step fails, queue nothing and note it in the digest: the next run catches up, since queueing is idempotent.
    - If it returns nothing (exit 3), run the **planner** role once: refine the next roadmap item into
-     tasks (PR adding files to `state/tasks/`), then stop.
+     tasks (PR adding files to `state/tasks/`, on branch `agent/plan-<slug>` with a ledger entry
+     `--task plan`; CI fails other `agent/*` branch names and PRs without a ledger file, MB-078),
+     then stop.
    - If it exits 4, the `until-done` milestone is finished and `next` has set the mode to `stopped`:
      open a PR with the `state/workspace.yaml` change, ledger `done` (task `lifecycle`), say in the
      digest that the heartbeat scheduled task can be disabled, then stop. Do not run the planner.
