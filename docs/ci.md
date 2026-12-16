@@ -17,6 +17,13 @@ of truth; an admin applies it, see [genesis step 3](../genesis/README.md#steps))
 Each check is pinned to its app (`integration_id`: GitHub Actions `15368`, CodeRabbit `347564`), so a
 status with the same name posted by anything else does not satisfy it.
 
+`ci.yml` also runs on every push to `main` and on `workflow_dispatch`. A bot merge by
+`automerge.yml` starts no `push` run, so each heartbeat dispatches `ci.yml` on `main` when no run
+exists for the current `main` commit and reports a failed one in the digest (MB-077,
+[heartbeat step 3](../genesis/heartbeat-prompt.md)). The alternative, requiring PR branches to be
+up to date before merging (`strict_required_status_checks_policy: true` in the ruleset), is a
+maintainer-only ruleset change and is not applied.
+
 ## Other rules on `main`
 
 - No deletion, no force-push (non-fast-forward).

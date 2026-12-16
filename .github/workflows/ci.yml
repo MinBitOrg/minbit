@@ -4,6 +4,9 @@ on:
   pull_request:
   push:
     branches: [main]
+  # MB-077: a bot merge by automerge.yml starts no `push` run, so the heartbeat dispatches this
+  # workflow on `main` when no run exists for the current main commit (re-tests the merged result).
+  workflow_dispatch:
 
 permissions:
   contents: read
