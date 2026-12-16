@@ -1,10 +1,11 @@
 id: MB-078
 title: 'CI: fail an agent/* PR unless its branch names a task id (agent/MB-NNN-*) or a known run kind (plan, site-audit, site-refresh-queue) AND it adds a state/ledger entry; tests cover task, each run kind and unknown branches, each with and without a ledger entry'
 role: builder
-status: in_progress
+status: in_review
 priority: 3
 milestone: live
 depends_on: []
 labels:
 - needs-human:security
 claimed_by: https://claude.ai/code/session_01HiwMvs9BxAA8Gqs2mL9TdH
+pr: https://github.com/MinBitOrg/minbit/pull/185
