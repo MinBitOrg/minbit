@@ -127,6 +127,9 @@ default branch.
    - **Merged since last digest**
    - **In progress**
    - **Usage notes** — from `minbit usage` (last 7 days: runs per outcome, model, usage estimate).
+     If it prints "upgrade trigger may be met" (more than 5 `rate_limited` runs in 7 days,
+     ADR-0016; the count includes non-heartbeat sessions), copy that line and also list it under
+     *Needs you*.
 
    Start from `scripts/merged-reviews.sh <last digest time> > merged.json && minbit digest --since
    <last digest time> --merged merged.json`: its usage notes list the PRs merged without any AI

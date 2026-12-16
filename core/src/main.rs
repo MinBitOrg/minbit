@@ -115,6 +115,10 @@ enum Cmd {
         /// Site directory to copy (default: site/ next to the state directory)
         #[arg(long)]
         src: Option<PathBuf>,
+        /// File with the open PRs' JSON ("-" for stdin), as for `next --prs`: the `minbit next`
+        /// sample then skips tasks that already have an open agent PR
+        #[arg(long)]
+        prs: Option<String>,
     },
     /// Queue `site: refresh after #N` for recent merged PRs that changed a file the site cites
     /// or `docs/` (MB-033; idempotent: deduplicated by title)
@@ -368,7 +372,8 @@ fn main() -> Result<()> {
                     parse_merged_prs(&json).with_context(|| format!("in {}", p.display()))
                 })
                 .transpose()?;
-            print!("{}", state.digest(&ledger, since, merged.as_deref()));
+            let now = Local::now().fixed_offset();
+            print!("{}", state.digest(&ledger, since, now, merged.as_deref()));
         }
         Cmd::Usage { since, days } => {
             let since = match since {
@@ -385,7 +390,8 @@ fn main() -> Result<()> {
                 }
             };
             let ledger = state.read_ledger()?;
-            print!("{}", state.usage_summary(&ledger, since));
+            let now = Local::now().fixed_offset();
+            print!("{}", state.usage_summary(&ledger, since, now));
         }
         Cmd::SiteRefresh {
             merged,
@@ -454,7 +460,17 @@ fn main() -> Result<()> {
                 }
             }
         }
-        Cmd::Site { out, src } => {
+        Cmd::Site { out, src, prs } => {
+            let prs = match prs {
+                Some(src) => {
+                    let json = read_input(&src)?;
+                    if json.trim().is_empty() {
+                        bail!("--prs {src}: no PR JSON (did the PR fetch fail? an empty list is `[]`)");
+                    }
+                    Some(parse_prs(&json).with_context(|| format!("in --prs {src}"))?)
+                }
+                None => None,
+            };
             let src = match src {
                 Some(s) => s,
                 // Canonicalize first: the parent of a relative `--state .` is empty.
@@ -466,7 +482,8 @@ fn main() -> Result<()> {
                     .join("site"),
             };
             let ledger = state.read_ledger()?;
-            minbit::site::write_site(&src, &out, &state.site_blocks(&ledger))?;
+            let blocks = state.site_blocks_with_prs(&ledger, prs.as_deref());
+            minbit::site::write_site(&src, &out, &blocks)?;
             println!("wrote {}", out.display());
         }
         Cmd::Validate => {

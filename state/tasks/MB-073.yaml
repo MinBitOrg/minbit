@@ -1,0 +1,14 @@
+# Live DoD: "lifecycle modes always-on / until-done / pause / resume / stop all work and resume cleanly".
+# Validated: `minbit pause` then `minbit resume` on an always-on workspace leaves it until-done
+# (core/src/main.rs, Cmd::Resume always sets UntilDone), and resume on a running workspace silently
+# switches always-on to until-done. Least-regret fix: remember the mode in force at pause time,
+# captured only on a running -> paused transition so a repeated pause keeps it (Sourcery, #172).
+id: MB-073
+title: 'Lifecycle: resume restores the mode in force before the pause (always-on stays always-on), refuses when not paused, keeps the saved mode across a repeated pause, and a test cycles start/pause/resume/stop/start through both run modes'
+role: builder
+status: queued
+priority: 2
+milestone: live
+depends_on: []
+labels:
+- needs-human:schema
