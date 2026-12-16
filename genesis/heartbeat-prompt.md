@@ -72,14 +72,17 @@ default branch.
 
    **Re-test `main` after bot merges** (MB-077). For the same reason no `ci.yml` run tests the
    merged result on `main`. If no `ci.yml` run exists for the current `main` commit, dispatch one
-   (once per run, same `$sha`). If a run exists and concluded `failure` (or `cancelled`,
-   `timed_out`, `startup_failure`), do not dispatch again: list it in the digest under *Needs you*
-   with the run link (main is red until a fix PR lands). One still running is left alone.
+   (once per run). If a run exists and concluded `failure` (or `cancelled`, `timed_out`,
+   `startup_failure`), do not dispatch again: list it in the digest under *Needs you* with the run
+   link (main is red until a fix PR lands). One still running is left alone. If the lookup itself
+   fails, dispatch nothing and say in the digest that the re-test check did not run.
    ```
-   r=$(gh api "repos/MinBitOrg/minbit/actions/workflows/ci.yml/runs?branch=main&head_sha=$sha&per_page=1")
-   if [ "$(echo "$r" | jq .total_count)" = 0 ]; then
+   sha=$(gh api repos/MinBitOrg/minbit/commits/main --jq .sha) &&
+   r=$(gh api "repos/MinBitOrg/minbit/actions/workflows/ci.yml/runs?branch=main&head_sha=$sha&per_page=1") &&
+   n=$(echo "$r" | jq -e .total_count) || { echo "ci lookup failed"; false; }
+   if [ "$n" = 0 ]; then
      gh api -X POST repos/MinBitOrg/minbit/actions/workflows/ci.yml/dispatches -f ref=main
-   else
+   elif [ -n "$n" ]; then
      echo "$r" | jq -r '.workflow_runs[0] | "\(.status) \(.conclusion) \(.html_url)"'
    fi
    ```

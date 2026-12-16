@@ -34,6 +34,13 @@ jobs:
   state:
     runs-on: ubuntu-latest
     steps:
+      - name: Manual runs only on main
+        # MB-077: workflow_dispatch exists to re-test main. On any other branch it would skip the
+        # PR-only deleted-task check below and post a green `state` for that commit, so fail it.
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::ci.yml is dispatched only on main (got ${GITHUB_REF}); PR branches are tested by pull_request runs."
+          exit 1
       - uses: actions/checkout@v4
         with:
           # The PR merge commit and its first parent (the base), for the deleted-task check.
