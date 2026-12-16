@@ -14,6 +14,9 @@
 # https://github.com/MinBitOrg/minbit/actions/runs/49820964829 as a comment on PR #183. The
 # heartbeat that sees that comment (maintainer-decision step) sets this task to in_progress on the
 # PR #183 branch and does the fix there; the maintainer does not need to change the status.
+# Keep PR #183 open until then: heartbeats read maintainer comments on open PRs only, and
+# reconcile/next never move a blocked task. If #183 is merged or closed first, add the error text to
+# this note and run `minbit set-status MB-076 queued` (or ask a session to) on a new PR.
 id: MB-076
 title: 'Automerge: find and fix why automerge.yml runs started by check_run end in startup_failure, so a late AI review re-arms auto-merge without a heartbeat; record the cause in the PR'
 role: builder
