@@ -1,0 +1,1 @@
+{"ts":"2026-12-16T07:24:01+01:00","task":"MB-073","outcome":"pr_opened","summary":"resume restores the pre-pause mode, refuses when not paused (#176, needs-human:schema); PR 171 branch updated to unstick its CodeRabbit check","model":"claude-opus-5-5","usage_estimate":"medium"}
