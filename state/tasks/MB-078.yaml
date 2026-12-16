@@ -5,7 +5,7 @@
 # each known run kind, and an unknown branch, each with and without a ledger entry. No new state
 # field. The check is part of the merge gate (docs/ci.md), hence needs-human:security.
 id: MB-078
-title: 'CI: fail an agent/* PR unless its branch names a task id or known run kind AND it adds a ledger entry, so an unrecorded PR cannot auto-merge; with tests'
+title: 'CI: fail an agent/* PR unless its branch names a task id (agent/MB-NNN-*) or a known run kind (plan, site-audit, site-refresh-queue) AND it adds a state/ledger entry; tests cover task, each run kind and unknown branches, each with and without a ledger entry'
 role: builder
 status: queued
 priority: 3
