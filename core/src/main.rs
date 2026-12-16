@@ -54,7 +54,7 @@ enum Cmd {
         #[arg(long)]
         reason: Option<String>,
     },
-    /// Pause: no new work is claimed; state is kept
+    /// Pause: no new work is claimed; state is kept (refused when stopped)
     Pause {
         #[arg(long)]
         reason: Option<String>,
@@ -318,7 +318,7 @@ fn main() -> Result<()> {
             println!("mode = {m:?}");
         }
         Cmd::Pause { reason } => {
-            state.set_mode(Mode::Paused, reason);
+            state.pause(reason)?;
             state.save()?;
             println!("paused");
         }
