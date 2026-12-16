@@ -1,0 +1,15 @@
+# From docs/reviews/2026-12-14-genesis-dod.md, follow-up 6. Validated 16 Dec: of the last 30
+# automerge.yml runs, all 20 started by `check_run` ended in startup_failure and all 10
+# `pull_request_target` runs succeeded, so a late CodeRabbit/Sourcery review never re-arms
+# auto-merge until a heartbeat reruns `decide`. Hypothesis only: the cause is in the workflow file
+# (trigger, permissions or job-level concurrency), not in the reviewers. Diagnose first and write
+# the cause in the PR body; if it is a repository setting or ruleset, stop and report (maintainer-only).
+id: MB-076
+title: 'Automerge: find and fix why automerge.yml runs started by check_run end in startup_failure, so a late AI review re-arms auto-merge without a heartbeat; record the cause in the PR'
+role: builder
+status: queued
+priority: 2
+milestone: live
+depends_on: []
+labels:
+- needs-human:security

@@ -1,0 +1,14 @@
+# From docs/reviews/2026-12-14-genesis-dod.md, follow-up 7. A bot merge by automerge.yml starts no
+# `push` run, and strict_required_status_checks_policy is false, so the merged result on main is
+# never re-tested. Scope: the heartbeat dispatches ci.yml for the current main commit when no CI
+# run exists for it (the way pages.yml is dispatched), and the digest reports a red one. Changing
+# the ruleset (strict checks) is maintainer-only and out of scope; name it in the PR as option.
+id: MB-077
+title: 'Heartbeat: dispatch ci.yml on main after bot merges when no CI run exists for the main commit, report a failed one in the digest (heartbeat prompt + ci.yml workflow_dispatch if missing)'
+role: builder
+status: queued
+priority: 3
+milestone: live
+depends_on: []
+labels:
+- needs-human:security
