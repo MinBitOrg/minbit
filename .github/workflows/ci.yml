@@ -52,14 +52,15 @@ jobs:
         with:
           python-version: "3.12"
       - name: Agent PR names a task or run kind and adds a ledger entry
-        # MB-078: an agent/* branch must be agent/MB-NNN-* or a known run kind (plan,
-        # site-audit, site-refresh-queue) AND add a state/ledger/YYYY-MM/*.json file.
+        # MB-078: an agent/* branch must be agent/MB-NNN-* (existing task) or a known run kind
+        # (scripts/check-agent-pr.py RUN_KINDS) AND add a state/ledger/YYYY-MM/*.json file
+        # AND delete no ledger file.
         if: github.event_name == 'pull_request'
         env:
           HEAD_REF: ${{ github.head_ref }}
         run: |
           python3 -m unittest scripts/test_check_agent_pr.py
-          git diff --no-renames --diff-filter=A --name-only HEAD^1 HEAD \
+          git diff --no-renames --name-status -z HEAD^1 HEAD \
             | python3 scripts/check-agent-pr.py --branch "$HEAD_REF"
       - run: pip install check-jsonschema
       - name: Validate state against JSON Schemas

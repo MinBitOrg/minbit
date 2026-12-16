@@ -114,7 +114,7 @@ default branch.
      `--task plan`; CI fails other `agent/*` branch names and PRs without a ledger file, MB-078),
      then stop.
    - If it exits 4, the `until-done` milestone is finished and `next` has set the mode to `stopped`:
-     open a PR with the `state/workspace.yaml` change, ledger `done` (task `lifecycle`), say in the
+     open a PR from branch `agent/lifecycle-<milestone>` with the `state/workspace.yaml` change, ledger `done` (task `lifecycle`), say in the
      digest that the heartbeat scheduled task can be disabled, then stop. Do not run the planner.
 
 5. **Limits.** Never push to `main`, never merge `needs-human:*` PRs, never create releases or tags,
