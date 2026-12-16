@@ -30,6 +30,16 @@ impl Mode {
     pub fn accepts_work(self) -> bool {
         matches!(self, Mode::AlwaysOn | Mode::UntilDone)
     }
+
+    /// The kebab-case name used in `workspace.yaml` (`always-on`, `until-done`, ...).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Mode::AlwaysOn => "always-on",
+            Mode::UntilDone => "until-done",
+            Mode::Paused => "paused",
+            Mode::Stopped => "stopped",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -41,6 +51,9 @@ pub struct Lifecycle {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     pub updated_at: String,
+    /// While paused: the run mode in force before the pause, which `resume` restores.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resume_mode: Option<Mode>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1068,11 +1081,42 @@ impl State {
 
     pub fn set_mode(&mut self, mode: Mode, reason: Option<String>) {
         let lc = &mut self.workspace.lifecycle;
+        // Remember the run mode only on a running -> paused transition, so a repeated pause
+        // keeps it; any other mode change drops it, since there is no pause left to resume.
+        if mode == Mode::Paused {
+            if lc.mode.accepts_work() {
+                lc.resume_mode = Some(lc.mode);
+            }
+        } else {
+            lc.resume_mode = None;
+        }
         lc.mode = mode;
         if reason.is_some() {
             lc.reason = reason;
         }
         lc.updated_at = now();
+    }
+
+    /// Leave a pause, restoring the run mode in force before it (`until-done` when none was
+    /// recorded). Refuses unless the workspace is paused: a stopped workspace needs an explicit
+    /// `minbit start`, and resuming a running one would silently change its mode.
+    pub fn resume(&mut self, reason: Option<String>) -> Result<Mode> {
+        match self.workspace.lifecycle.mode {
+            Mode::Paused => {}
+            Mode::Stopped => bail!("workspace is stopped; use `minbit start` explicitly"),
+            m => bail!(
+                "workspace is not paused (mode {}); nothing to resume",
+                m.as_str()
+            ),
+        }
+        let mode = self
+            .workspace
+            .lifecycle
+            .resume_mode
+            .filter(|m| m.accepts_work())
+            .unwrap_or(Mode::UntilDone);
+        self.set_mode(mode, reason);
+        Ok(mode)
     }
 
     /// Whether the `until-done` goal is reached: the mode is `until-done` and every task in the
@@ -2050,6 +2094,72 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
         s.set_mode(Mode::UntilDone, None);
         s.claim("MB-001", "session-1").unwrap();
         assert!(s.claim("MB-001", "session-2").is_err(), "already claimed");
+    }
+
+    #[test]
+    fn lifecycle_cycles_through_both_run_modes() {
+        let (_tmp, mut s) = fixture();
+        let mode = |s: &State| s.workspace.lifecycle.mode;
+        for run in [Mode::AlwaysOn, Mode::UntilDone] {
+            s.set_mode(run, None); // start
+            assert_eq!(mode(&s), run);
+            s.set_mode(Mode::Paused, Some("trip".into()));
+            assert!(!mode(&s).accepts_work());
+            assert_eq!(s.resume(None).unwrap(), run, "resume restores {run:?}");
+            assert_eq!(mode(&s), run);
+            assert_eq!(s.workspace.lifecycle.resume_mode, None, "cleared on resume");
+            s.set_mode(Mode::Stopped, None);
+            assert!(s.resume(None).is_err(), "stopped needs an explicit start");
+            assert_eq!(mode(&s), Mode::Stopped);
+            s.set_mode(run, None); // start again
+            assert_eq!(mode(&s), run);
+            assert!(
+                s.claim("MB-001", "session-1").is_ok(),
+                "{run:?} accepts work"
+            );
+            s.set_status("MB-001", Status::Queued, None).unwrap();
+            s.tasks.tasks[0].claimed_by = None;
+        }
+    }
+
+    #[test]
+    fn resume_refuses_when_not_paused() {
+        let (_tmp, mut s) = fixture();
+        s.set_mode(Mode::AlwaysOn, None);
+        let err = s.resume(None).unwrap_err().to_string();
+        assert!(err.contains("not paused (mode always-on)"), "{err}");
+        assert_eq!(s.workspace.lifecycle.mode, Mode::AlwaysOn, "mode unchanged");
+        s.set_mode(Mode::Stopped, None);
+        let err = s.resume(None).unwrap_err().to_string();
+        assert!(err.contains("minbit start"), "{err}");
+    }
+
+    #[test]
+    fn repeated_pause_keeps_the_saved_mode_across_save_and_load() {
+        let (_tmp, mut s) = fixture();
+        s.set_mode(Mode::AlwaysOn, None);
+        s.set_mode(Mode::Paused, Some("trip".into()));
+        s.set_mode(Mode::Paused, Some("longer trip".into()));
+        assert_eq!(s.workspace.lifecycle.resume_mode, Some(Mode::AlwaysOn));
+        s.save().unwrap();
+        let text = fs::read_to_string(s.dir.join("workspace.yaml")).unwrap();
+        assert!(text.contains("resume_mode: always-on"), "{text}");
+        let mut s = State::load(&s.dir).unwrap();
+        assert_eq!(s.resume(None).unwrap(), Mode::AlwaysOn);
+        s.save().unwrap();
+        let text = fs::read_to_string(s.dir.join("workspace.yaml")).unwrap();
+        assert!(
+            !text.contains("resume_mode"),
+            "dropped once resumed: {text}"
+        );
+
+        // A pause with no recorded mode (older workspace.yaml) resumes to until-done.
+        s.workspace.lifecycle.mode = Mode::Paused;
+        assert_eq!(s.resume(None).unwrap(), Mode::UntilDone);
+        // Pausing a stopped workspace records nothing to restore.
+        s.set_mode(Mode::Stopped, None);
+        s.set_mode(Mode::Paused, None);
+        assert_eq!(s.workspace.lifecycle.resume_mode, None);
     }
 
     #[test]

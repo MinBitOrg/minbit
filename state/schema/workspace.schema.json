@@ -16,7 +16,11 @@
         "mode": { "enum": ["always-on", "until-done", "paused", "stopped"] },
         "milestone": { "type": "string" },
         "reason": { "type": "string" },
-        "updated_at": { "type": "string", "format": "date-time" }
+        "updated_at": { "type": "string", "format": "date-time" },
+        "resume_mode": {
+          "description": "While paused: the run mode in force before the pause, restored by `minbit resume`.",
+          "enum": ["always-on", "until-done"]
+        }
       }
     },
     "budget": {
