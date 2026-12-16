@@ -11,7 +11,9 @@
 # the same main commit succeed, so the file compiles. The startup error text is shown only in the
 # Actions web UI; the REST API does not return it and this environment cannot open the page or
 # read repo Actions settings. Unblock: maintainer pastes the error line from e.g.
-# https://github.com/MinBitOrg/minbit/actions/runs/49820964829 into the PR, then set back to queued.
+# https://github.com/MinBitOrg/minbit/actions/runs/49820964829 as a comment on PR #183. The
+# heartbeat that sees that comment (maintainer-decision step) sets this task to in_progress on the
+# PR #183 branch and does the fix there; the maintainer does not need to change the status.
 id: MB-076
 title: 'Automerge: find and fix why automerge.yml runs started by check_run end in startup_failure, so a late AI review re-arms auto-merge without a heartbeat; record the cause in the PR'
 role: builder
