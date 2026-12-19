@@ -129,6 +129,9 @@ jobs:
       - name: Mint a MinBit App token (only when configured)
         id: app
         if: vars.MINBIT_APP_ID != ''
+        # Any unexpected failure (or a stall) must still let the decision run with GITHUB_TOKEN.
+        continue-on-error: true
+        timeout-minutes: 3
         env:
           APP_ID: ${{ vars.MINBIT_APP_ID }}
           APP_KEY: ${{ secrets.MINBIT_APP_PRIVATE_KEY }}
@@ -146,7 +149,7 @@ jobs:
           SIG=$(printf '%s.%s' "$HEAD" "$BODY" | openssl dgst -sha256 -sign "$KEY" | b64url) ||
             fallback "could not sign the JWT"
           JWT="$HEAD.$BODY.$SIG"
-          api() { curl -fsS -H "Authorization: Bearer $JWT" -H "Accept: application/vnd.github+json" "$@"; }
+          api() { curl -fsS --connect-timeout 10 --max-time 60 -H "Authorization: Bearer $JWT" -H "Accept: application/vnd.github+json" "$@"; }
           INST=$(api "https://api.github.com/repos/$REPO/installation" | jq -r '.id // empty') ||
             fallback "App not installed on $REPO"
           [ -n "$INST" ] || fallback "App not installed on $REPO"
