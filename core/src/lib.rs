@@ -134,6 +134,21 @@ fn is_task_id(s: &str) -> bool {
         .is_some_and(|n| n.len() >= 3 && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
+/// The ids in `t.depends_on` whose task is not `done` or `cancelled` (an id missing from `status`
+/// counts as not done), in the order listed. Empty means the task may start.
+fn unmet_dependencies<'a>(t: &'a Task, status: &HashMap<String, Status>) -> Vec<&'a str> {
+    t.depends_on
+        .iter()
+        .filter(|d| {
+            !matches!(
+                status.get(d.as_str()),
+                Some(Status::Done | Status::Cancelled)
+            )
+        })
+        .map(String::as_str)
+        .collect()
+}
+
 /// Sort key for task ids: numeric suffix first (so `MB-1000` follows `MB-999`), then the id.
 fn task_order(id: &str) -> (u64, &str) {
     let n = id
@@ -507,6 +522,38 @@ pub struct Reconciled {
 
 pub fn now() -> String {
     Local::now().to_rfc3339_opts(SecondsFormat::Secs, false)
+}
+
+/// ADR-0016 §4: move to Claude Max when usage limits stop **more than** this many heartbeats
+/// in a week.
+pub const UPGRADE_TRIGGER_THRESHOLD: usize = 5;
+
+/// Number of `rate_limited` ledger entries in the 7 days ending at `now` (both ends included).
+/// Entries whose `ts` does not parse are ignored.
+pub fn rate_limited_last_7_days(ledger: &[LedgerEntry], now: DateTime<FixedOffset>) -> usize {
+    let start = now - chrono::Duration::days(7);
+    ledger
+        .iter()
+        .filter(|e| e.outcome == Outcome::RateLimited)
+        .filter(|e| {
+            DateTime::<FixedOffset>::parse_from_rfc3339(&e.ts).is_ok_and(|t| start <= t && t <= now)
+        })
+        .count()
+}
+
+/// The usage-note line flagging that the ADR-0016 upgrade trigger may be met (MB-072), or `None`
+/// while `rate_limited` runs in the 7 days ending at `now` stay at or below
+/// [`UPGRADE_TRIGGER_THRESHOLD`]. The ledger does not tell heartbeats from maintainer-started
+/// sessions, so the count is an upper bound and the line says "may be met".
+pub fn upgrade_trigger_flag(ledger: &[LedgerEntry], now: DateTime<FixedOffset>) -> Option<String> {
+    let n = rate_limited_last_7_days(ledger, now);
+    (n > UPGRADE_TRIGGER_THRESHOLD).then(|| {
+        format!(
+            "- ⚠️ upgrade trigger may be met: {n} rate_limited runs in the last 7 days \
+             (ADR-0016: more than {UPGRADE_TRIGGER_THRESHOLD} heartbeats stopped by limits); \
+             the count includes non-heartbeat sessions"
+        )
+    })
 }
 
 /// Replace `path` with `contents` atomically: write a temporary file in the same directory,
@@ -910,6 +957,15 @@ impl State {
             .with_context(|| format!("no task with id {id}"))
     }
 
+    /// Every task's status, keyed by task id (an owned map, so callers may mutate tasks after).
+    fn status_by_id(&self) -> HashMap<String, Status> {
+        self.tasks
+            .tasks
+            .iter()
+            .map(|t| (t.id.clone(), t.status))
+            .collect()
+    }
+
     /// The next task an agent should pick up: queued, dependencies done, in the active milestone
     /// (if one is set), lowest priority number first, then lowest id.
     pub fn next_task(&self) -> Option<&Task> {
@@ -919,30 +975,21 @@ impl State {
     /// Like [`State::next_task`], but skips queued tasks that already have an open agent PR in
     /// `prs` (see [`PrInfo::is_open_for`]), so two runs never work on the same task.
     pub fn next_task_with_prs(&self, prs: &[PrInfo]) -> Option<&Task> {
-        let status: HashMap<&str, Status> = self
-            .tasks
-            .tasks
-            .iter()
-            .map(|t| (t.id.as_str(), t.status))
-            .collect();
+        let status = self.status_by_id();
         let milestone = self.workspace.lifecycle.milestone.as_deref();
         self.tasks
             .tasks
             .iter()
             .filter(|t| t.status == Status::Queued)
             .filter(|t| milestone.is_none() || t.milestone.as_deref() == milestone)
-            .filter(|t| {
-                t.depends_on.iter().all(|d| {
-                    matches!(
-                        status.get(d.as_str()),
-                        Some(Status::Done | Status::Cancelled)
-                    )
-                })
-            })
+            .filter(|t| unmet_dependencies(t, &status).is_empty())
             .filter(|t| !prs.iter().any(|p| p.is_open_for(t)))
             .min_by(|a, b| a.priority.cmp(&b.priority).then_with(|| a.id.cmp(&b.id)))
     }
 
+    /// Mark a queued task `in_progress` for `session`. Refuses when the workspace is not accepting
+    /// work, the task is not queued, or any of its `depends_on` is not `done` or `cancelled`
+    /// (an unknown id counts as not done), so a claim follows the same rule as `next`.
     pub fn claim(&mut self, id: &str, session: &str) -> Result<()> {
         if !self.workspace.lifecycle.mode.accepts_work() {
             bail!(
@@ -950,10 +997,28 @@ impl State {
                 self.workspace.lifecycle.mode
             );
         }
-        let t = self.task_mut(id)?;
+        let status = self.status_by_id();
+        let t = self
+            .tasks
+            .tasks
+            .iter()
+            .find(|t| t.id == id)
+            .with_context(|| format!("no task with id {id}"))?;
         if t.status != Status::Queued {
             bail!("task {id} is {:?}, not queued", t.status);
         }
+        let unmet = unmet_dependencies(t, &status);
+        if !unmet.is_empty() {
+            bail!(
+                "task {id} depends on {} (must be done or cancelled first)",
+                unmet
+                    .iter()
+                    .map(|d| d.escape_debug().to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            );
+        }
+        let t = self.task_mut(id)?;
         t.status = Status::InProgress;
         t.claimed_by = Some(session.to_string());
         Ok(())
@@ -1159,10 +1224,13 @@ impl State {
     /// the human, and usage notes. Ledger entries whose `ts` does not parse are ignored.
     /// With `merged` (MB-025), usage notes also list the PRs merged at or after `since` without a
     /// completed AI review on their merged head; a PR whose `merged_at` does not parse is listed.
+    /// Usage notes also carry the ADR-0016 flag ([`upgrade_trigger_flag`]) for the 7 days
+    /// ending at `now`, whatever `since` is.
     pub fn digest(
         &self,
         ledger: &[LedgerEntry],
         since: DateTime<FixedOffset>,
+        now: DateTime<FixedOffset>,
         merged: Option<&[MergedPr]>,
     ) -> String {
         let recent: Vec<&LedgerEntry> = ledger
@@ -1265,6 +1333,7 @@ impl State {
         if limited > 0 || skipped > 0 {
             usage.push(format!("- rate_limited: {limited} · skipped: {skipped}"));
         }
+        usage.extend(upgrade_trigger_flag(ledger, now));
         if let Some(merged) = merged {
             let unreviewed: Vec<String> = merged
                 .iter()
@@ -1307,7 +1376,14 @@ impl State {
     /// Render a usage summary (Markdown) of the ledger entries at or after `since`: runs per
     /// outcome, per model and per usage estimate, plus rate-limit hits next to the budget's
     /// upgrade trigger. Ledger entries whose `ts` does not parse are ignored.
-    pub fn usage_summary(&self, ledger: &[LedgerEntry], since: DateTime<FixedOffset>) -> String {
+    /// Adds the ADR-0016 flag ([`upgrade_trigger_flag`]) for the 7 days ending at `now`,
+    /// whatever `since` is.
+    pub fn usage_summary(
+        &self,
+        ledger: &[LedgerEntry],
+        since: DateTime<FixedOffset>,
+        now: DateTime<FixedOffset>,
+    ) -> String {
         let recent: Vec<&LedgerEntry> = ledger
             .iter()
             .filter(|e| {
@@ -1370,6 +1446,10 @@ impl State {
             out.push_str(&format!(" · upgrade trigger: _{t}_"));
         }
         out.push('\n');
+        if let Some(flag) = upgrade_trigger_flag(ledger, now) {
+            out.push_str(&flag);
+            out.push('\n');
+        }
         out
     }
 
@@ -1973,6 +2053,39 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
     }
 
     #[test]
+    fn claim_refuses_unmet_dependencies() {
+        let (_tmp, mut s) = fixture();
+        let err = s.claim("MB-002", "session-1").unwrap_err().to_string();
+        assert!(err.contains("depends on MB-001"), "{err}");
+        assert_eq!(s.tasks.tasks[1].status, Status::Queued, "left untouched");
+        assert!(s.tasks.tasks[1].claimed_by.is_none());
+
+        s.tasks.tasks[1].depends_on.push("MB-999".into());
+        s.set_status("MB-001", Status::Done, None).unwrap();
+        let err = s.claim("MB-002", "session-1").unwrap_err().to_string();
+        assert!(
+            err.contains("depends on MB-999"),
+            "unknown id is unmet: {err}"
+        );
+
+        s.tasks.tasks[1].depends_on.pop();
+        s.tasks.tasks[1].depends_on.push("MB-\u{1b}[2J".into());
+        let err = s.claim("MB-002", "session-1").unwrap_err().to_string();
+        assert!(
+            !err.contains('\u{1b}'),
+            "control characters escaped: {err:?}"
+        );
+        s.tasks.tasks[1].depends_on.pop();
+        s.claim("MB-002", "session-1").unwrap();
+
+        // Cancelled counts as finished, like `next`.
+        let (_tmp, mut s) = fixture();
+        s.set_status("MB-001", Status::Cancelled, None).unwrap();
+        s.claim("MB-002", "session-1").unwrap();
+        assert_eq!(s.tasks.tasks[1].status, Status::InProgress);
+    }
+
+    #[test]
     fn until_done_stops_when_milestone_tasks_are_finished() {
         let (_tmp, mut s) = fixture();
         assert!(!s.stop_if_until_done_complete());
@@ -2222,7 +2335,7 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
             mk("garbage", Outcome::Done, Some("bad"), None),
         ];
         let since = DateTime::parse_from_rfc3339("2026-11-13T12:00:00+00:00").unwrap();
-        let md = s.usage_summary(&ledger, since);
+        let md = s.usage_summary(&ledger, since, since);
         assert!(md.contains("- runs: 3 ·"), "{md}");
         assert!(
             md.contains("- outcomes: pr_opened 1 · rate_limited 1 · skipped 1"),
@@ -2244,9 +2357,58 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
     fn usage_summary_empty_window() {
         let (_tmp, s) = fixture();
         let since = DateTime::parse_from_rfc3339("2026-11-13T12:00:00+00:00").unwrap();
-        let md = s.usage_summary(&[], since);
+        let md = s.usage_summary(&[], since, since);
         assert!(md.contains("- runs: 0 ·"), "{md}");
         assert!(md.contains("- models: _none_"), "{md}");
+    }
+
+    #[test]
+    fn upgrade_trigger_flag_above_threshold_in_last_7_days() {
+        let (_tmp, s) = fixture();
+        let mk = |ts: &str, outcome| LedgerEntry {
+            ts: ts.into(),
+            task: "T".into(),
+            session: None,
+            outcome,
+            summary: "x".into(),
+            pr: None,
+            model: None,
+            usage_estimate: None,
+        };
+        let now = DateTime::parse_from_rfc3339("2026-12-15T12:00:00+00:00").unwrap();
+        // 5 in the window: exactly the threshold, not above it.
+        let mut ledger: Vec<LedgerEntry> = [
+            "2026-12-08T12:00:00+00:00", // window start, included
+            "2026-12-10T09:00:00+00:00",
+            "2026-12-12T09:00:00+00:00",
+            "2026-12-14T09:00:00+00:00",
+            "2026-12-15T12:00:00+00:00", // now, included
+        ]
+        .iter()
+        .map(|ts| mk(ts, Outcome::RateLimited))
+        .collect();
+        ledger.push(mk("2026-12-08T11:59:59+00:00", Outcome::RateLimited)); // too old
+        ledger.push(mk("2026-12-15T12:00:01+00:00", Outcome::RateLimited)); // after now
+        ledger.push(mk("garbage", Outcome::RateLimited));
+        ledger.push(mk("2026-12-14T10:00:00+00:00", Outcome::Skipped));
+        assert_eq!(rate_limited_last_7_days(&ledger, now), 5);
+        assert_eq!(upgrade_trigger_flag(&ledger, now), None);
+        let since = DateTime::parse_from_rfc3339("2026-12-14T00:00:00+00:00").unwrap();
+        assert!(!s.usage_summary(&ledger, since, now).contains("may be met"));
+        assert!(!s.digest(&ledger, since, now, None).contains("may be met"));
+
+        // A sixth one crosses it; the flag ignores `since` and counts the last 7 days.
+        ledger.push(mk("2026-12-11T09:00:00+00:00", Outcome::RateLimited));
+        let flag = upgrade_trigger_flag(&ledger, now).unwrap();
+        assert!(
+            flag.starts_with("- ⚠️ upgrade trigger may be met: 6 rate_limited runs"),
+            "{flag}"
+        );
+        assert!(flag.contains("includes non-heartbeat sessions"), "{flag}");
+        let md = s.usage_summary(&ledger, since, now);
+        assert!(md.contains(&format!("{flag}\n")), "{md}");
+        let md = s.digest(&ledger, since, now, None);
+        assert!(md.contains(&format!("{flag}\n")), "{md}");
     }
 
     #[test]
@@ -2286,7 +2448,7 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
             mk("not a date", "BAD", Outcome::Done),
         ];
         let since = DateTime::parse_from_rfc3339("2026-11-16T12:00:00+00:00").unwrap();
-        let md = s.digest(&ledger, since, None);
+        let md = s.digest(&ledger, since, since, None);
         assert!(md.contains("- **MB-001** MB-001 summary"), "{md}");
         assert!(!md.contains("OLD") && !md.contains("BAD"), "{md}");
         assert!(
@@ -2336,7 +2498,7 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
         );
         assert!(parse_merged_prs("[]").unwrap().is_empty());
         let since = DateTime::parse_from_rfc3339("2026-12-05T00:00:00Z").unwrap();
-        let md = s.digest(&[], since, Some(&merged));
+        let md = s.digest(&[], since, since, Some(&merged));
         assert!(
             md.contains(
                 "- ⚠️ merged without any AI review: \
@@ -2347,9 +2509,9 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
         );
         assert!(!md.contains("#30"), "merged before since: {md}");
 
-        let md = s.digest(&[], since, Some(&merged[1..3]));
+        let md = s.digest(&[], since, since, Some(&merged[1..3]));
         assert!(md.contains("- merged without any AI review: none"), "{md}");
-        let md = s.digest(&[], since, None);
+        let md = s.digest(&[], since, since, None);
         assert!(!md.contains("AI review"), "{md}");
     }
 

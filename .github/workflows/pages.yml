@@ -42,16 +42,35 @@ jobs:
   # the deploy. Holds no deployment permission: build tools and cargo never see the Pages token.
   build:
     runs-on: ubuntu-latest
+    # Read-only, to list open PRs for the `minbit next` sample (MB-070).
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
+      # No token in .git/config: cargo runs the checked-out code, and only the PR-listing step
+      # below gets the token.
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: core
       # Fails, and so deploys nothing, on an unknown, missing or unclosed marker in site/.
+      # The open PRs let the `minbit next` sample skip tasks that already have one, as a heartbeat
+      # run does (MB-070). If the fetch fails, the sample shows plain `minbit next` instead.
+      - name: List open PRs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" --paginate > "$RUNNER_TEMP/open-prs.json"; then
+            echo "PRS_ARG=--prs=$RUNNER_TEMP/open-prs.json" >> "$GITHUB_ENV"
+          else
+            echo "::warning::could not list open PRs; the minbit next sample runs without --prs"
+          fi
       - name: Fill the generated blocks from state/ (minbit site)
         working-directory: core
-        run: cargo run -q -- site --out "$RUNNER_TEMP/site"
+        run: cargo run -q -- site --out "$RUNNER_TEMP/site" ${PRS_ARG:-}
       - if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:

@@ -7,7 +7,7 @@
 //! committed. Every value taken from `state/` is HTML-escaped: task titles and ledger summaries
 //! are written by agents and are data, not markup.
 
-use crate::{LedgerEntry, MilestoneStatus, Mode, Outcome, State, Status};
+use crate::{LedgerEntry, MilestoneStatus, Mode, Outcome, PrInfo, State, Status};
 use anyhow::{bail, Context, Result};
 use chrono::{DateTime, Utc};
 use std::collections::BTreeMap;
@@ -160,9 +160,10 @@ impl State {
         out
     }
 
-    /// The `cli` block: `minbit status` and `minbit next` as they print now (without `--prs`,
-    /// so `next` does not know which tasks already have an open PR).
-    fn site_cli(&self) -> String {
+    /// The `cli` block: `minbit status` and `minbit next` as they print now. With `prs` (the open
+    /// PRs, as for `next --prs`), `next` skips tasks that already have an open agent PR, as a
+    /// heartbeat run does, and the sample shows `--prs`; without it, the plain `minbit next`.
+    fn site_cli(&self, prs: Option<&[PrInfo]>) -> String {
         let next = if !self.workspace.lifecycle.mode.accepts_work() {
             format!(
                 "workspace is {:?}; no work to pick up",
@@ -171,13 +172,18 @@ impl State {
         } else if self.until_done_complete() {
             "until-done complete; the workspace stops on the next run".to_string()
         } else {
-            match self.next_task() {
+            match self.next_task_with_prs(prs.unwrap_or_default()) {
                 Some(t) => format!("{} [{}] p{} — {}", t.id, t.role, t.priority, t.title),
                 None => "no ready task in the active milestone".to_string(),
             }
         };
+        let cmd = if prs.is_some() {
+            "minbit next --prs open-prs.json"
+        } else {
+            "minbit next"
+        };
         format!(
-            "<pre><span class=\"c\">$</span> minbit status\n{}<span class=\"c\">$</span> minbit next\n{}</pre>",
+            "<pre><span class=\"c\">$</span> minbit status\n{}<span class=\"c\">$</span> {cmd}\n{}</pre>",
             esc(&self.status_text()),
             esc(&next)
         )
@@ -617,10 +623,21 @@ impl State {
         )
     }
 
-    /// Every generated block, by marker name.
+    /// Every generated block, by marker name, with no PR list (the `cli` sample runs plain
+    /// `minbit next`).
     pub fn site_blocks(&self, ledger: &[LedgerEntry]) -> BTreeMap<&'static str, String> {
+        self.site_blocks_with_prs(ledger, None)
+    }
+
+    /// Like [`State::site_blocks`]; with `prs`, the `cli` sample's `next` skips tasks that
+    /// already have an open agent PR.
+    pub fn site_blocks_with_prs(
+        &self,
+        ledger: &[LedgerEntry],
+        prs: Option<&[PrInfo]>,
+    ) -> BTreeMap<&'static str, String> {
         BTreeMap::from([
-            ("cli", self.site_cli()),
+            ("cli", self.site_cli(prs)),
             ("status", self.site_status(ledger)),
             ("runs", self.site_runs(ledger)),
             ("roadmap", self.site_roadmap()),
@@ -1058,6 +1075,30 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
             .starts_with("<pre><span class=\"c\">$</span> minbit status\nworkspace : test\n"));
         assert!(b["cli"]
             .contains("minbit next\nMB-002 [builder] p2 — t &lt;b&gt;MB-002&lt;/b&gt;</pre>"));
+    }
+
+    #[test]
+    fn cli_next_skips_tasks_with_an_open_pr_when_given_prs() {
+        let (_t, s) = state();
+        let prs = crate::parse_prs(
+            r#"[{"html_url":"https://github.com/MinBitOrg/minbit/pull/9","state":"open",
+                 "head":{"ref":"agent/MB-002-x","repo":{"full_name":"MinBitOrg/minbit"}}}]"#,
+        )
+        .unwrap();
+        let cli = &s.site_blocks_with_prs(&[], Some(&prs))["cli"];
+        assert!(cli.contains("minbit next --prs open-prs.json\n"), "{cli}");
+        assert!(!cli.contains("MB-002"), "{cli}");
+        assert!(
+            cli.contains("no ready task in the active milestone</pre>"),
+            "{cli}"
+        );
+
+        // An empty list still shows --prs and picks the queued task.
+        let cli = &s.site_blocks_with_prs(&[], Some(&[]))["cli"];
+        assert!(
+            cli.contains("minbit next --prs open-prs.json\nMB-002 "),
+            "{cli}"
+        );
     }
 
     #[test]

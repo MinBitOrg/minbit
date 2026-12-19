@@ -1,0 +1,12 @@
+id: MB-075
+title: 'site: refresh after #173'
+role: builder
+status: done
+priority: 3
+milestone: live
+depends_on: []
+labels: []
+claimed_by: https://claude.ai/code/session_01HiwMvo2JrzuYHcFKoFa9aR
+pr: https://github.com/MinBitOrg/minbit/pull/181
+adrs:
+- ADR-0018

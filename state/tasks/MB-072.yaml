@@ -1,0 +1,12 @@
+id: MB-072
+title: 'Usage: minbit usage and minbit digest flag "upgrade trigger may be met" when rate_limited runs in the last 7 days exceed the ADR-0016 threshold (5), noting the count includes non-heartbeat sessions, with tests; no new state field'
+role: builder
+status: done
+priority: 2
+milestone: live
+depends_on: []
+labels: []
+claimed_by: https://claude.ai/code/session_01HiwMvrjNVfq11XSVodfkor
+pr: https://github.com/MinBitOrg/minbit/pull/173
+adrs:
+- ADR-0016

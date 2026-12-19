@@ -1,10 +1,12 @@
 id: MB-062
 title: 'site: refresh after #119'
 role: builder
-status: queued
+status: done
 priority: 3
 milestone: live
 depends_on: []
 labels: []
+claimed_by: https://claude.ai/code/session_01HiwMvpxaByLQkTSj8fqgpB
+pr: https://github.com/MinBitOrg/minbit/pull/157
 adrs:
 - ADR-0018

@@ -62,7 +62,8 @@ MB-035 build them (milestone `live`).
 ### Rules for each layer
 
 - **Generated parts** sit between `<!-- minbit:NAME -->` and `<!-- /minbit:NAME -->` markers in
-  `index.html`: `cli` (`minbit status` and `minbit next`), `status` (rows derived from
+  `index.html`: `cli` (`minbit status` and `minbit next`; the deploy passes the open PRs, so
+  `next` skips tasks that already have one), `status` (rows derived from
   `state/workspace.yaml`, the task list and the ledger; the hand-written rows below it are not
   generated), `runs` (last five ledger entries), `roadmap` (each milestone with its definition
   of done and task counts), and the two progress pictures `runs-art` and `tasks-art` (whole
@@ -85,8 +86,9 @@ MB-035 build them (milestone `live`).
   nothing needs changing), and queues `site: refresh after #N` only if no task with that title
   exists. A crashed or overlapping run therefore neither loses nor duplicates work. "Cited" means
   a file the page links to (`check-site.py --cited`); cited directories such as `state/` do not
-  count. The command is `minbit site-refresh` with `scripts/merged-files.sh`; while its PR (branch
-  `agent/site-refresh-queue`) is open, nothing more is queued ([heartbeat prompt](../genesis/heartbeat-prompt.md), step 4).
+  count. The command is `minbit site-refresh` with `scripts/merged-files.sh`; each queue PR comes
+  from a fresh branch `agent/site-refresh-queue-<UTC timestamp>`, and while one (or one from the
+  legacy branch `agent/site-refresh-queue`) is open, nothing more is queued ([heartbeat prompt](../genesis/heartbeat-prompt.md), step 4).
 - **A doc refresh task** changes only the sections whose sources changed, keeps every claim
   linked, separates what exists from what is planned, and updates the dates it touches.
 - **The weekly audit** reads the page top to bottom on a 360 px screen, checks each claim against
