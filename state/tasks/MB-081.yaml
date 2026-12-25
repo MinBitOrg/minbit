@@ -1,11 +1,12 @@
 id: MB-081
 title: 'site: footer says "last updated 13 December 2026"; site/index.html was last edited on 16 December (#171)'
 role: builder
-status: in_progress
+status: in_review
 priority: 3
 milestone: live
 depends_on: []
 labels: []
 claimed_by: https://claude.ai/code/session_01HiwMvoV5ReZmJ1Es6qKFBg
+pr: https://github.com/MinBitOrg/minbit/pull/197
 adrs:
 - ADR-0018
