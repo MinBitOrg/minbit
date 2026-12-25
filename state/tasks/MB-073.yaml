@@ -1,7 +1,7 @@
 id: MB-073
 title: 'Lifecycle: resume restores the mode in force before the pause (always-on stays always-on), refuses when not paused, keeps the saved mode across a repeated pause, and a test cycles start/pause/resume/stop/start through both run modes'
 role: builder
-status: in_review
+status: done
 priority: 2
 milestone: live
 depends_on: []
