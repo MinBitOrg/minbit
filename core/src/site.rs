@@ -69,12 +69,7 @@ fn status_word(s: Status) -> &'static str {
 }
 
 fn mode_word(m: Mode) -> &'static str {
-    match m {
-        Mode::AlwaysOn => "always-on",
-        Mode::UntilDone => "until-done",
-        Mode::Paused => "paused",
-        Mode::Stopped => "stopped",
-    }
+    m.as_str()
 }
 
 /// `(class, word)` for a ledger outcome.

@@ -54,12 +54,12 @@ enum Cmd {
         #[arg(long)]
         reason: Option<String>,
     },
-    /// Pause: no new work is claimed; state is kept
+    /// Pause: no new work is claimed; state is kept (refused when stopped)
     Pause {
         #[arg(long)]
         reason: Option<String>,
     },
-    /// Resume after a pause (back to until-done)
+    /// Resume after a pause, back to the mode in force before it (refuses when not paused)
     Resume {
         #[arg(long)]
         reason: Option<String>,
@@ -318,17 +318,14 @@ fn main() -> Result<()> {
             println!("mode = {m:?}");
         }
         Cmd::Pause { reason } => {
-            state.set_mode(Mode::Paused, reason);
+            state.pause(reason)?;
             state.save()?;
             println!("paused");
         }
         Cmd::Resume { reason } => {
-            if state.workspace.lifecycle.mode == Mode::Stopped {
-                bail!("workspace is stopped; use `minbit start` explicitly");
-            }
-            state.set_mode(Mode::UntilDone, reason);
+            let m = state.resume(reason)?;
             state.save()?;
-            println!("resumed (until-done)");
+            println!("resumed ({})", m.as_str());
         }
         Cmd::Stop { reason } => {
             state.set_mode(Mode::Stopped, reason);
