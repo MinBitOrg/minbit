@@ -1,0 +1,10 @@
+id: MB-080
+title: 'site: heartbeat step 8 and the "scheduled heartbeat" row say every run writes a ledger entry; heartbeat-prompt.md step 4 sends WIP-limited runs straight to the digest with no entry, and the ledger has none since 16 Dec while runs continued'
+role: builder
+status: queued
+priority: 3
+milestone: live
+depends_on: []
+labels: []
+adrs:
+- ADR-0018
