@@ -222,13 +222,13 @@
   <p class="label sec-head"><span class="n">03</span> The off switch</p>
   <h2 id="lifecycle-title">Four lifecycle states</h2>
   <p class="body-lg">The workspace is always in exactly one of four states. The maintainer changes it with one command, and every heartbeat checks it before doing anything.</p>
-  <p class="srcs" style="margin-bottom:var(--space-8)"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/core/src/main.rs">core/src/main.rs</a> <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/state/schema/workspace.schema.json">workspace.schema.json</a></p>
+  <p class="srcs" style="margin-bottom:var(--space-8)"><a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/core/src/main.rs">core/src/main.rs</a> <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/core/src/lib.rs">core/src/lib.rs</a> <a class="src" href="https://github.com/MinBitOrg/minbit/blob/main/state/schema/workspace.schema.json">workspace.schema.json</a></p>
 
   <div class="split flip">
     <figure class="flow" style="position:static">
       <svg viewBox="0 0 360 352" role="img" aria-labelledby="lc-t lc-d">
         <title id="lc-t">State diagram: the four MinBit lifecycle states and the commands that move between them</title>
-        <desc id="lc-d">Two states accept work: always-on and until-done. The start command switches between them. Two states take no new work: paused and stopped. The pause command moves from either working state to paused. The resume command moves from paused back to until-done. The stop command moves from any state to stopped. From stopped, only an explicit start command returns to a working state.</desc>
+        <desc id="lc-d">Two states accept work: always-on and until-done. The start command switches between them. Two states take no new work: paused and stopped. The pause command moves from either working state to paused. The resume command moves from paused back to the working state in force before the pause, always-on or until-done (until-done if none was recorded). The stop command moves from any state to stopped. From stopped, only an explicit start command returns to a working state.</desc>
         <defs><marker id="lc-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="d-head" d="M0 0 L10 5 L0 10 z"/></marker></defs>
         <rect class="d-zone" x="8" y="26" width="344" height="108" rx="4"/>
         <text class="d-sub run" x="180" y="17">[run] accepts work</text>
@@ -243,7 +243,7 @@
         <path class="d-edge" marker-end="url(#lc-arrow)" d="M60 134 V252"/><text class="d-sub" x="54" y="190" style="text-anchor:end">stop</text>
         <path class="d-edge" marker-end="url(#lc-arrow)" d="M132 254 V136"/><text class="d-sub" x="126" y="190" style="text-anchor:end">start</text>
         <path class="d-edge" marker-end="url(#lc-arrow)" d="M228 134 V252"/><text class="d-sub" x="222" y="190" style="text-anchor:end">pause</text>
-        <path class="d-edge" marker-end="url(#lc-arrow)" d="M300 254 V102"/><text class="d-sub" x="294" y="190" style="text-anchor:end">resume</text>
+        <path class="d-edge" marker-end="url(#lc-arrow)" d="M300 254 V136"/><text class="d-sub" x="294" y="190" style="text-anchor:end">resume</text>
         <path class="d-edge" marker-end="url(#lc-arrow)" d="M192 282 H170"/><text class="d-sub" x="180" y="248">stop</text>
       </svg>
     </figure>
