@@ -120,9 +120,51 @@ jobs:
       cancel-in-progress: false
     runs-on: ubuntu-latest
     steps:
+      # MB-041: when the maintainer has set up the MinBit GitHub App (docs/github-app.md), auto-merge
+      # is enabled with its token, so the merge is the App's and starts `push` workflows (pages,
+      # ci) that a GITHUB_TOKEN merge does not. Until then this step is skipped and nothing changes.
+      # Minted inline with openssl + curl (no third-party action ever sees the key), scoped to this
+      # repository with only contents + pull_requests write, valid one hour. If minting fails, the
+      # step warns and the decision below runs with GITHUB_TOKEN as before (it can still revoke).
+      - name: Mint a MinBit App token (only when configured)
+        id: app
+        if: vars.MINBIT_APP_ID != ''
+        # Any unexpected failure (or a stall) must still let the decision run with GITHUB_TOKEN.
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          APP_ID: ${{ vars.MINBIT_APP_ID }}
+          APP_KEY: ${{ secrets.MINBIT_APP_PRIVATE_KEY }}
+          REPO: ${{ github.repository }}
+        run: |
+          fallback() { echo "::warning::MinBit App token not minted ($1): using GITHUB_TOKEN"; exit 0; }
+          [ -n "$APP_KEY" ] || fallback "secret MINBIT_APP_PRIVATE_KEY is empty"
+          KEY="$RUNNER_TEMP/app-key.pem"
+          trap 'rm -f "$KEY"' EXIT
+          (umask 077; printf '%s\n' "$APP_KEY" > "$KEY")
+          b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+          NOW=$(date +%s)
+          HEAD=$(printf '{"alg":"RS256","typ":"JWT"}' | b64url)
+          BODY=$(printf '{"iat":%d,"exp":%d,"iss":"%s"}' "$((NOW - 60))" "$((NOW + 540))" "$APP_ID" | b64url)
+          SIG=$(printf '%s.%s' "$HEAD" "$BODY" | openssl dgst -sha256 -sign "$KEY" | b64url) ||
+            fallback "could not sign the JWT"
+          JWT="$HEAD.$BODY.$SIG"
+          api() { curl -fsS --connect-timeout 10 --max-time 60 -H "Authorization: Bearer $JWT" -H "Accept: application/vnd.github+json" "$@"; }
+          INST=$(api "https://api.github.com/repos/$REPO/installation" | jq -r '.id // empty') ||
+            fallback "App not installed on $REPO"
+          [ -n "$INST" ] || fallback "App not installed on $REPO"
+          TOKEN=$(api -X POST "https://api.github.com/app/installations/$INST/access_tokens" \
+              -d "$(jq -nc --arg r "${REPO#*/}" '{repositories: [$r], permissions: {contents: "write", pull_requests: "write"}}')" |
+            jq -r '.token // empty') || fallback "token request refused"
+          [ -n "$TOKEN" ] || fallback "token request returned no token"
+          echo "::add-mask::$TOKEN"
+          echo "token=$TOKEN" >> "$GITHUB_OUTPUT"
+
       - name: Enable or disable auto-merge
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Used only to enable auto-merge (last line below); every read and revocation keeps GITHUB_TOKEN.
+          MERGE_TOKEN: ${{ steps.app.outputs.token || secrets.GITHUB_TOKEN }}
           PR: ${{ needs.gate.outputs.pr }}
           HEAD_SHA: ${{ needs.gate.outputs.head-sha }}
           REPO: ${{ github.repository }}
@@ -268,7 +310,8 @@ jobs:
             exit 1
           fi
           # Bind auto-merge to the reviewed commit: GitHub refuses it if the head moves on.
-          gh pr merge "$PR" --repo "$REPO" --auto --squash --match-head-commit "$HEAD_SHA"
+          # MERGE_TOKEN is the MinBit App's token when configured (MB-041), else GITHUB_TOKEN.
+          GH_TOKEN="$MERGE_TOKEN" gh pr merge "$PR" --repo "$REPO" --auto --squash --match-head-commit "$HEAD_SHA"
 
       - name: Complete this run's merge gate
         if: always()
