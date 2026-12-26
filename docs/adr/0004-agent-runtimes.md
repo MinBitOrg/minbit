@@ -1,7 +1,8 @@
 # 0004 — Agent runtimes (Phase A)
 
 **Status:** proposed (2026-12-26, MB-085). Merging this file does not accept it; the maintainer
-accepts or rejects it by changing this line and its row in [the ADR index](README.md).
+accepts or rejects it by changing this line. [The ADR index](README.md) already shows the kickoff
+decision as accepted (Phase A); this file is the write-up of that decision awaiting the maintainer's check.
 
 ## Context
 
@@ -32,9 +33,11 @@ Sources:
   repo, `minbit next`, claim, branch, PR, ledger entry.
 - **Second runtime: Codex CLI**, only if the ChatGPT plan allows it and only through its official
   client (ADR-0016). Parked for Phase A: MB-006 found it cannot reach a model from a cloud session.
-- **OpenClaw and OpenHands: deferred** to the long-running phase (option C, `open-up` in
-  [state/roadmap.yaml](../../state/roadmap.yaml)). OpenClaw would need API keys, not the Claude
+- **OpenClaw: deferred** to the long-running phase (option C, `open-up` in
+  [state/roadmap.yaml](../../state/roadmap.yaml)); it would need API keys, not the Claude
   subscription.
+- **OpenHands:** listed as an option at kickoff, but no phase was recorded for it; this ADR leaves
+  it undecided.
 - **No own agent loop.** MinBit's Rust core ([ADR-0002](0002-core-language-rust.md)) orchestrates
   runtimes through repo state; it does not call an LLM itself.
 

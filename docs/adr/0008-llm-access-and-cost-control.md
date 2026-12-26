@@ -1,7 +1,8 @@
 # 0008 — LLM access and cost control (Phase A)
 
 **Status:** proposed (2026-12-26, MB-085). Merging this file does not accept it; the maintainer
-accepts or rejects it by changing this line and its row in [the ADR index](README.md).
+accepts or rejects it by changing this line. [The ADR index](README.md) already shows the kickoff
+decision as accepted (Phase A); this file is the write-up of that decision awaiting the maintainer's check.
 
 ## Context
 
@@ -26,21 +27,26 @@ Sources:
 
 - **Access.** Phase A uses the maintainer's subscriptions through official clients only
   (ADR-0016): no API keys, no gateway, no spoofed clients, no limit workarounds.
-- **Usage logged per run.** Every run writes a ledger entry with `model` and `usage_estimate`
-  (`low`/`medium`/`high`, [state/schema/ledger-entry.schema.json](../../state/schema/ledger-entry.schema.json));
-  `minbit usage` summarises the last 7 days and the digest copies it.
+- **Usage logged per run that does work.** CLAUDE.md asks every run that claims, skips or is
+  rate-limited to write a ledger entry with `model` and `usage_estimate` (`low`/`medium`/`high`,
+  [state/schema/ledger-entry.schema.json](../../state/schema/ledger-entry.schema.json)); `minbit usage`
+  summarises the last 7 days and the digest copies it. Idle heartbeat runs record nothing
+  ([genesis/heartbeat-prompt.md](../../genesis/heartbeat-prompt.md)), and both fields are optional
+  in the CLI: an entry without them counts as `unrecorded`.
 - **Budget** is the one in [state/workspace.yaml](../../state/workspace.yaml): plan, heartbeat
   interval, runs per day and the upgrade trigger (ADR-0016). Anything that would raise cost is
   `needs-human:spend`.
-- **Stop control.** The lifecycle modes `paused` and `stopped` (`minbit pause` / `stop`) halt all
-  work; a run that hits a usage limit records `rate_limited` and stops.
+- **Stop control.** In the lifecycle modes `paused` and `stopped` (`minbit pause` / `stop`) no new
+  work is claimed, but the scheduled heartbeat still starts, records `skipped` and ends; only
+  disabling the scheduled task (maintainer) stops those sessions, and `stop` signals that it should
+  be disabled. A run that hits a usage limit records `rate_limited` and stops.
 - **Later.** A LiteLLM gateway with API keys, per-agent and per-project budgets and routing comes
   when MinBit moves to option C or serves anyone other than the maintainer (ADR-0016 rule 5).
 
 ## Consequences
 
 - ✅ No pay-per-token spend in Phase A; cost is the flat subscription.
-- ✅ Usage is visible per run without extra tooling.
+- ✅ Usage is visible per ledgered run without extra tooling.
 - ⚠️ Usage is an estimate, not a token count: subscriptions expose no per-run figures to the agent.
 - ⚠️ No model routing in Phase A: the model is whatever the scheduled task or session uses.
 - Not backed by a repo source: a money ceiling for later API spend. The kickoff gives a reference of

@@ -1,7 +1,8 @@
 # 0009 — Observability (Phase A)
 
 **Status:** proposed (2026-12-26, MB-085). Merging this file does not accept it; the maintainer
-accepts or rejects it by changing this line and its row in [the ADR index](README.md).
+accepts or rejects it by changing this line. [The ADR index](README.md) already shows the kickoff
+decision as accepted (Phase A); this file is the write-up of that decision awaiting the maintainer's check.
 
 ## Context
 
@@ -25,17 +26,20 @@ Sources:
 ## Decision
 
 - **Run ledger in the repo.** One JSON file per run under `state/ledger/YYYY-MM/`
-  ([schema](../../state/schema/ledger-entry.schema.json)): task, outcome, one-line summary, PR,
-  session link, model, usage estimate. It is committed on the run's branch.
+  ([schema](../../state/schema/ledger-entry.schema.json)): task, outcome and one-line summary
+  (required), plus PR, session link, model and usage estimate when the run passes them (optional
+  in the CLI). It is committed on the run's branch. Idle heartbeat runs write no entry.
 - **Transcripts stay with the host.** Claude Code session transcripts are not copied into the repo;
-  the ledger's `session` field and the task's `claimed_by` link to them.
+  the ledger's `session` field (when given) and the task's `claimed_by` link to them. A skipped or
+  idle run that claims nothing may leave no transcript link in the repo.
 - **Digest.** The pinned GitHub issue "MinBit digest" (#15) is rewritten once a day by the first
-  heartbeat after 08:00 Europe/Brussels; scheduled tasks push a phone notification when a run needs
-  the maintainer.
+  heartbeat after 08:00 Europe/Brussels; only the current digest is kept in the issue body (earlier
+  versions stay in the issue's edit history). Phone notifications are a feature of the Claude
+  scheduled task host, not of this repo: nothing here implements or tests them.
 - **Later.** Langfuse (self-hosted) and OpenTelemetry for LLM traces come with option C.
 
 ## Consequences
 
-- ✅ No infrastructure to run; the history of every run is in git and reviewable in PRs.
+- ✅ No infrastructure to run; the history of every run that does work is in git and reviewable in PRs.
 - ⚠️ No token-level traces or latency data in Phase A; usage is the ledger's estimate (ADR-0008).
 - ⚠️ Transcript links depend on the host keeping them; the ledger summary is the durable record.
