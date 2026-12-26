@@ -1,7 +1,7 @@
 id: MB-085
 title: Write ADR files for the Phase A decisions 0004 (agent runtimes), 0008 (LLM access and cost control) and 0009 (observability) from what the repo records; files are status proposed for the maintainer to accept; link them from docs/adr/README.md; no new decisions
 role: builder
-status: in_review
+status: done
 priority: 4
 milestone: live
 depends_on:
