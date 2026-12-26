@@ -1,7 +1,7 @@
 id: MB-077
 title: 'Heartbeat: dispatch ci.yml on main after bot merges when no CI run exists for the main commit, report a failed one in the digest (heartbeat prompt + ci.yml workflow_dispatch if missing)'
 role: builder
-status: in_review
+status: done
 priority: 3
 milestone: live
 depends_on: []
