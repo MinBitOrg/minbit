@@ -1,9 +1,10 @@
 id: MB-084
 title: Write ADR files for the accepted decisions 0001 (name and repo layout) and 0006 (repo topology and promotion) from what the repo records; files are status proposed for the maintainer to accept; link them from docs/adr/README.md; no new decisions
 role: builder
-status: in_progress
+status: in_review
 priority: 4
 milestone: live
 depends_on: []
 labels: []
 claimed_by: https://claude.ai/code/session_01HiwMvocmnaLJGyYH7AZ97i
+pr: https://github.com/MinBitOrg/minbit/pull/202
