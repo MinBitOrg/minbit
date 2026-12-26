@@ -1,18 +1,10 @@
-# From docs/reviews/2026-12-14-genesis-dod.md, follow-up 5: docs/adr/README.md lists 0004, 0008 and
-# 0009 as "accepted (Phase A)" with no file. Scope: write docs/adr/0004-agent-runtimes.md,
-# docs/adr/0008-llm-access-and-cost-control.md and docs/adr/0009-observability.md and link them from
-# the README table. Sources: ADR-0003, ADR-0016, CLAUDE.md (§4 provider terms, ledger),
-# docs/research/, state/workspace.yaml, plus the kickoff decisions summary if this session can read
-# it. Each file says `Status: proposed` (the only status agents may write, docs/adr/README.md);
-# its Context says the README lists it as accepted for Phase A and that the scope is Phase A. In
-# the README table only add the link. Where no repo source backs a point, say so in Context and ask the
-# maintainer in the PR body. Docs only; if a write-up would change a budget or model choice, stop:
-# that is needs-human:spend.
 id: MB-085
-title: 'Write ADR files for the Phase A decisions 0004 (agent runtimes), 0008 (LLM access and cost control) and 0009 (observability) from what the repo records; files are status proposed for the maintainer to accept; link them from docs/adr/README.md; no new decisions'
+title: Write ADR files for the Phase A decisions 0004 (agent runtimes), 0008 (LLM access and cost control) and 0009 (observability) from what the repo records; files are status proposed for the maintainer to accept; link them from docs/adr/README.md; no new decisions
 role: builder
-status: queued
+status: in_progress
 priority: 4
 milestone: live
-depends_on: [MB-084]
+depends_on:
+- MB-084
 labels: []
+claimed_by: https://claude.ai/code/session_01HiwMvrXDjw6qYxfqTcc9FP
