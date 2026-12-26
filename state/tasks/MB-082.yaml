@@ -1,7 +1,7 @@
 id: MB-082
 title: 'site: refresh after #176'
 role: builder
-status: in_review
+status: done
 priority: 3
 milestone: live
 depends_on: []
