@@ -1,19 +1,10 @@
-# From docs/reviews/2026-12-14-genesis-dod.md, follow-up 5: docs/adr/README.md lists 0001 and 0006
-# as accepted with no file. Scope: write docs/adr/0001-name-and-repo-layout.md and
-# docs/adr/0006-repo-topology-and-promotion.md (Status · Context · Decision · Consequences) and link
-# them from the README table. Write only what the repo already records (README.md, CLAUDE.md,
-# ADR-0003, ADR-0012, roadmap.yaml, genesis/) plus the kickoff decisions summary if this session can
-# read it. Agents may only create proposed ADRs (docs/adr/README.md), so each file says
-# `Status: proposed` and its Context notes that the README lists it as accepted at kickoff; the
-# maintainer flips it to accepted on merge. In the README table only add the link; leave the status
-# column as is. Where no repo source backs a point, say so in
-# Context and ask the maintainer in the PR body instead of inventing it. Docs only, no new claims
-# about the employer (CLAUDE.md hard rule).
 id: MB-084
-title: 'Write ADR files for the accepted decisions 0001 (name and repo layout) and 0006 (repo topology and promotion) from what the repo records; files are status proposed for the maintainer to accept; link them from docs/adr/README.md; no new decisions'
+title: Write ADR files for the accepted decisions 0001 (name and repo layout) and 0006 (repo topology and promotion) from what the repo records; files are status proposed for the maintainer to accept; link them from docs/adr/README.md; no new decisions
 role: builder
-status: queued
+status: in_review
 priority: 4
 milestone: live
 depends_on: []
 labels: []
+claimed_by: https://claude.ai/code/session_01HiwMvocmnaLJGyYH7AZ97i
+pr: https://github.com/MinBitOrg/minbit/pull/202

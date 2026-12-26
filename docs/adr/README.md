@@ -6,12 +6,12 @@ Agents may only create `proposed` ADRs; the maintainer accepts them.
 
 | # | Title | Status |
 |---|---|---|
-| 0001 | Name and repo layout: MinBit monorepo | accepted |
+| 0001 | [Name and repo layout: MinBit monorepo](0001-name-and-repo-layout.md) | accepted |
 | 0002 | [Core language: Rust](0002-core-language-rust.md) | accepted |
 | 0003 | [Hosting: Phase A, Claude-native](0003-hosting-phase-a-claude-native.md) | accepted |
 | 0004 | Agent runtimes | accepted (Phase A) |
 | 0005 | [Orchestration and durable state beyond Phase A](0005-orchestration-and-durable-state.md) | proposed (MB-011) |
-| 0006 | Repo topology and promotion | accepted (Phase A) |
+| 0006 | [Repo topology and promotion](0006-repo-topology-and-promotion.md) | accepted (Phase A) |
 | 0007 | Isolation model | open |
 | 0008 | LLM access and cost control | accepted (Phase A) |
 | 0009 | Observability | accepted (Phase A) |
