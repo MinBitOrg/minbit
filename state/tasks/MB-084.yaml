@@ -1,0 +1,16 @@
+# From docs/reviews/2026-12-14-genesis-dod.md, follow-up 5: docs/adr/README.md lists 0001 and 0006
+# as accepted with no file. Scope: write docs/adr/0001-name-and-repo-layout.md and
+# docs/adr/0006-repo-topology-and-promotion.md (Status · Context · Decision · Consequences) and link
+# them from the README table. Write only what the repo already records (README.md, CLAUDE.md,
+# ADR-0003, ADR-0012, roadmap.yaml, genesis/) plus the kickoff decisions summary if this session can
+# read it; keep the status the README already gives. Where no repo source backs a point, say so in
+# Context and ask the maintainer in the PR body instead of inventing it. Docs only, no new claims
+# about the employer (CLAUDE.md hard rule).
+id: MB-084
+title: 'Write ADR files for the accepted decisions 0001 (name and repo layout) and 0006 (repo topology and promotion) from what the repo records; link them from docs/adr/README.md; no new decisions'
+role: builder
+status: queued
+priority: 4
+milestone: live
+depends_on: []
+labels: []
