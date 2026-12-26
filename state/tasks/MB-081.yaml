@@ -1,7 +1,7 @@
 id: MB-081
 title: 'site: footer says "last updated 13 December 2026"; site/index.html was last edited on 16 December (#171)'
 role: builder
-status: in_review
+status: done
 priority: 3
 milestone: live
 depends_on: []
