@@ -32,8 +32,8 @@ name was also considered.
 - **Repo layout.** One monorepo, `MinBitOrg/minbit`, with the Portal imported under `portal/`.
   Top-level parts: `core/`, `genesis/`, `state/`, `roles/`, `portal/`, `docs/adr/`, `site/`
   (see [README.md](../../README.md)).
-- **Convention.** Monorepo by default; a separate repository only for a part with an independent
-  release cycle or for a generated environment.
+- **Convention** (as recorded at kickoff). Monorepo by default; a separate repository only for a
+  part with an independent release cycle or for a generated environment.
 
 ## Consequences
 

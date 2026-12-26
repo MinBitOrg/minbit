@@ -35,12 +35,18 @@ left open below and asked in the PR.
 - **Topology.** Repositories live in the **MinBitOrg** GitHub organisation and are public
   ([ADR-0001](0001-name-and-repo-layout.md): one monorepo by default).
 - **Promotion inside the repo.** Agents work on `agent/<task-id>-<slug>` branches and never commit
-  to `main`. A PR reaches `main` only through the protected branch: CI plus a completed AI review,
-  enforced by the ruleset and the merge gate ([docs/ci.md](../../docs/ci.md)). Unlabeled PRs
-  auto-merge; PRs with a `needs-human:*` label are merged by the maintainer.
-- **Promotion to a release.** A release is a tag on `main` made only with the maintainer's
-  approval (`needs-human:release`). Agents never create tags or releases; today releases are off
-  (`releases_allowed: false`).
+  to `main`. A PR reaches `main` only through the protected branch: a PR with the required CI
+  checks green and its review threads resolved ([docs/ci.md](../../docs/ci.md)).
+  - **Auto-merge** needs more: the PR is a same-repo, non-draft `agent/*` PR with no
+    `needs-human:*` label, a completed AI review on its current head, and no
+    [ADR-0018](0018-site-change-approval.md) path changed (the full list is in
+    [docs/ci.md](../../docs/ci.md#auto-merge)).
+  - **Every other PR** (labeled, not reviewed by an AI, or not eligible) waits for the maintainer,
+    who may merge it by hand.
+- **Promotion to a release.** A release needs the maintainer's approval (`needs-human:release`);
+  agents never create tags or releases, and today releases are off (`releases_allowed: false`).
+  The kickoff lean names release *tags* on approval; whether a release is only a tag on `main` or
+  also a GitHub release or built artifacts is **not decided** (see Context).
 - **Later (option C).** Forgejo for internal agent work and a promotion pipeline with quality
   gates to GitHub come back for review when the workspace moves to option C. That is a future
   decision, not part of this one.
