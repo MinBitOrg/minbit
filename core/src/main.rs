@@ -2,8 +2,9 @@ use anyhow::{bail, Context, Result};
 use chrono::{DateTime, Duration, Local};
 use clap::{Parser, Subcommand, ValueEnum};
 use minbit::{
-    find_state_dir, now, parse_merged_files, parse_merged_prs, parse_prs, LedgerEntry, Mode,
-    Outcome, SiteRefresh, State, Status, UsageEstimate,
+    find_state_dir, merge_run_entries, now, parse_merged_files, parse_merged_prs, parse_prs,
+    parse_run_comments, run_comment, LedgerEntry, Mode, Outcome, SiteRefresh, State, Status,
+    UsageEstimate,
 };
 use std::fs;
 use std::io::Read;
@@ -88,6 +89,34 @@ enum Cmd {
         #[arg(long, value_enum)]
         usage_estimate: Option<UsageArg>,
     },
+    /// Print a run comment for the digest issue: the ledger entry of a run that opens no PR
+    /// (docs/run-comments.md). Post it with gh; nothing is written to state/.
+    RunComment {
+        #[arg(long)]
+        task: String,
+        #[arg(long, value_enum)]
+        outcome: OutcomeArg,
+        #[arg(long)]
+        summary: String,
+        /// Stable run id: the session URL, as for `ledger --session`
+        #[arg(long)]
+        session: String,
+        #[arg(long)]
+        pr: Option<String>,
+        #[arg(long)]
+        model: Option<String>,
+        #[arg(long, value_enum)]
+        usage_estimate: Option<UsageArg>,
+    },
+    /// Exit 0 if the comments JSON (from `scripts/run-comments.sh`) holds a run comment for
+    /// SESSION that `usage`/`digest --runs` would count, 3 if not, 1 on error (used by
+    /// `scripts/post-run-comment.sh`, so posting and reading share one validation)
+    RunPosted {
+        #[arg(long)]
+        runs: PathBuf,
+        #[arg(long)]
+        session: String,
+    },
     /// Summarise usage from the ledger (default: the last 7 days)
     Usage {
         /// Only ledger entries at or after this RFC 3339 time (overrides --days)
@@ -96,6 +125,10 @@ enum Cmd {
         /// Window length in days, ending now
         #[arg(long, default_value_t = 7)]
         days: i64,
+        /// JSON of the digest issue's comments (from `scripts/run-comments.sh`): also counts
+        /// the runs that opened no PR (MB-090)
+        #[arg(long)]
+        runs: Option<PathBuf>,
     },
     /// Render the daily digest (Markdown) from tasks + ledger
     Digest {
@@ -106,6 +139,10 @@ enum Cmd {
         /// adds the PRs merged without any AI review to the usage notes
         #[arg(long)]
         merged: Option<PathBuf>,
+        /// JSON of the digest issue's comments (from `scripts/run-comments.sh`): also counts
+        /// the runs that opened no PR (MB-090)
+        #[arg(long)]
+        runs: Option<PathBuf>,
     },
     /// Write a copy of site/ with its generated blocks filled from state/ (site/README.md, layer 1)
     Site {
@@ -240,6 +277,25 @@ fn read_input(src: &str) -> Result<String> {
     }
 }
 
+/// The ledger plus the runs read from `--runs`, if given. Reports on stderr how many runs the
+/// comments added and how many were skipped, so the digest's numbers can be checked.
+fn ledger_with_runs(state: &State, runs: Option<PathBuf>) -> Result<Vec<LedgerEntry>> {
+    let mut ledger = state.read_ledger()?;
+    if let Some(p) = runs {
+        let json = fs::read_to_string(&p).with_context(|| format!("reading {}", p.display()))?;
+        let parsed = parse_run_comments(&json).with_context(|| format!("in {}", p.display()))?;
+        let found = parsed.entries.len();
+        let added = merge_run_entries(&mut ledger, parsed.entries);
+        eprintln!(
+            "run comments: {added} added, {} already in the ledger, {} duplicate, {} ignored",
+            found - added,
+            parsed.duplicates,
+            parsed.ignored
+        );
+    }
+    Ok(ledger)
+}
+
 fn main() -> Result<()> {
     let cli = Cli::parse();
     let dir = match cli.state {
@@ -355,13 +411,53 @@ fn main() -> Result<()> {
             let path = state.append_ledger(&entry)?;
             println!("ledger += {}", path.display());
         }
-        Cmd::Digest { since, merged } => {
+        Cmd::RunComment {
+            task,
+            outcome,
+            summary,
+            session,
+            pr,
+            model,
+            usage_estimate,
+        } => {
+            let entry = LedgerEntry {
+                ts: now(),
+                task,
+                session: Some(session),
+                outcome: outcome.into(),
+                summary,
+                pr,
+                model,
+                usage_estimate: usage_estimate.map(Into::into),
+            };
+            print!("{}", run_comment(&entry)?);
+        }
+        Cmd::RunPosted { runs, session } => {
+            let json =
+                fs::read_to_string(&runs).with_context(|| format!("reading {}", runs.display()))?;
+            let parsed =
+                parse_run_comments(&json).with_context(|| format!("in {}", runs.display()))?;
+            if parsed
+                .entries
+                .iter()
+                .any(|e| e.session.as_deref() == Some(session.as_str()))
+            {
+                println!("run comment for {session} already posted");
+            } else {
+                std::process::exit(3);
+            }
+        }
+        Cmd::Digest {
+            since,
+            merged,
+            runs,
+        } => {
             let since = match since {
                 Some(s) => DateTime::parse_from_rfc3339(&s)
                     .with_context(|| format!("--since {s:?} is not RFC 3339"))?,
                 None => (Local::now() - Duration::hours(24)).fixed_offset(),
             };
-            let ledger = state.read_ledger()?;
+            let ledger = ledger_with_runs(&state, runs)?;
             let merged = merged
                 .map(|p| {
                     let json = std::fs::read_to_string(&p)
@@ -372,7 +468,7 @@ fn main() -> Result<()> {
             let now = Local::now().fixed_offset();
             print!("{}", state.digest(&ledger, since, now, merged.as_deref()));
         }
-        Cmd::Usage { since, days } => {
+        Cmd::Usage { since, days, runs } => {
             let since = match since {
                 Some(s) => DateTime::parse_from_rfc3339(&s)
                     .with_context(|| format!("--since {s:?} is not RFC 3339"))?,
@@ -386,7 +482,7 @@ fn main() -> Result<()> {
                         .fixed_offset()
                 }
             };
-            let ledger = state.read_ledger()?;
+            let ledger = ledger_with_runs(&state, runs)?;
             let now = Local::now().fixed_offset();
             print!("{}", state.usage_summary(&ledger, since, now));
         }
@@ -491,7 +587,7 @@ fn main() -> Result<()> {
                 for p in &problems {
                     eprintln!("✗ {p}");
                 }
-                std::process::exit(1);
+                std::process::exit(3);
             }
         }
     }

@@ -7,7 +7,8 @@ start of every session. It overrides your defaults; the maintainer's explicit in
 
 1. `cd core && cargo run -q -- status` — lifecycle mode and budget. If mode is `paused` or `stopped`,
    **do nothing except** append a ledger entry with outcome `skipped`, `--model <model id>` and
-   `--usage-estimate low`, then end the session.
+   `--usage-estimate low` (as a run comment, [docs/run-comments.md](docs/run-comments.md), since
+   no PR carries it), then end the session.
 2. Read `state/workspace.yaml`, then the task you are given or `cargo run -q -- next --prs <open PR JSON>`
    (see `genesis/heartbeat-prompt.md`; it skips tasks that already have an open agent PR).
 3. Read your role file in `roles/` (the task's `role` field). Stay inside that role.
@@ -49,7 +50,8 @@ When in doubt, label. Over-escalating is cheap; a wrong silent merge is not.
 - No outbound actions on third parties (issues/PRs on other repos, posts, emails) without `needs-human:release`.
 - Respect provider terms: use only official clients with subscriptions; never spoof clients or evade limits.
   If you hit a usage limit, write a ledger entry with outcome `rate_limited`, `--model <model id>` and
-  `--usage-estimate` for the work done before the limit (§2 step 6 levels), then stop.
+  `--usage-estimate` for the work done before the limit (§2 step 6 levels), then stop. A run that opens no PR
+  records it as a run comment on the digest issue ([docs/run-comments.md](docs/run-comments.md)).
 - Respect licences: no copying code from incompatible licences; rewrites of existing projects follow ADR-0013.
 - Nothing related to the maintainer's employer, ever.
 - Don't delete history: no force-push to shared branches, no rewriting others' commits.
