@@ -1,7 +1,7 @@
 id: MB-088
 title: 'Check the live milestone definition of done item by item in docs/reviews/<date>-live-dod.md, like docs/reviews/2026-12-14-genesis-dod.md (#151): phone verdict [ok]/[warn]/[fail] per item, validated facts (commands, links) apart from hypotheses, and for each open PR holding a live task (#141, #183, #185) whether it blocks an item; state/roadmap.yaml unchanged, the maintainer decides'
 role: reviewer
-status: in_review
+status: done
 priority: 4
 milestone: live
 depends_on: []
