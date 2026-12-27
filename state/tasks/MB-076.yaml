@@ -17,6 +17,13 @@
 # Keep PR #183 open until then: heartbeats read maintainer comments on open PRs only, and
 # reconcile/next never move a blocked task. If #183 is merged or closed first, add the error text to
 # this note and run `minbit set-status MB-076 queued` (or ask a session to) on a new PR.
+#
+# Cause found 27 Dec (maintainer pasted it on #183): "Event 'check_run' is not allowed to trigger
+# Actions workflows. Workflow file: '.github/workflows/automerge.yml'". GitHub refuses the event
+# itself, so no change inside the workflow's jobs, permissions or concurrency can fix it. GitHub's
+# docs still list check_run as a trigger, so it is probably a repo/org Actions policy (hypothesis).
+# Waiting for the maintainer to pick (a) allow it in settings, (b) drop the trigger, or
+# (c) replace it with a schedule trigger, in the "Decision needed" comment on #183.
 id: MB-076
 title: 'Automerge: find and fix why automerge.yml runs started by check_run end in startup_failure, so a late AI review re-arms auto-merge without a heartbeat; record the cause in the PR'
 role: builder
