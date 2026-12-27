@@ -1,14 +1,10 @@
-# Scope: like docs/reviews/2026-12-14-genesis-dod.md (#151), but for the live milestone in state/roadmap.yaml.
-# Evidence only: write docs/reviews/<date>-live-dod.md with a phone verdict ([ok]/[warn]/[fail]) per
-# definition-of-done item, validated facts (commands run, links) separated from hypotheses. Do NOT
-# change state/roadmap.yaml: marking live done is the maintainer's call. List the open PRs that still
-# hold live tasks (#141, #183, #185 today) and say for each whether it blocks a DoD item.
-# The title repeats these requirements because claiming a task rewrites the file without comments.
 id: MB-088
 title: 'Check the live milestone definition of done item by item in docs/reviews/<date>-live-dod.md, like docs/reviews/2026-12-14-genesis-dod.md (#151): phone verdict [ok]/[warn]/[fail] per item, validated facts (commands, links) apart from hypotheses, and for each open PR holding a live task (#141, #183, #185) whether it blocks an item; state/roadmap.yaml unchanged, the maintainer decides'
 role: reviewer
-status: queued
+status: in_review
 priority: 4
 milestone: live
 depends_on: []
 labels: []
+claimed_by: https://claude.ai/code/session_01HiwMvnY6U3tCEcbjKUeqCY
+pr: https://github.com/MinBitOrg/minbit/pull/214
