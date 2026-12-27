@@ -561,7 +561,8 @@ pub struct RunComments {
 }
 
 /// Render the body of a run comment for `entry`: the machine-readable line, then one line for
-/// people. Refuses an entry without a run id (`session`) or that fails [`LedgerEntry::validate`].
+/// people. Refuses an entry without a run id (`session`), one that fails
+/// [`LedgerEntry::validate`], `pr_opened`, and a body over [`RUN_COMMENT_MAX_BODY`].
 /// `<` and `>` are escaped inside the JSON so a summary cannot close the HTML comment early.
 pub fn run_comment(entry: &LedgerEntry) -> Result<String> {
     entry.validate()?;
@@ -582,12 +583,20 @@ pub fn run_comment(entry: &LedgerEntry) -> Result<String> {
         .replace('<', "\\u003c")
         .replace('>', "\\u003e");
     let outcome = serde_json::to_value(entry.outcome).unwrap_or_default();
-    Ok(format!(
+    let body = format!(
         "{RUN_COMMENT_MARKER}{json} -->\nRun `{}` · {} · {}\n",
         entry.task,
         outcome.as_str().unwrap_or("?"),
         entry.summary
-    ))
+    );
+    // Readers ignore longer bodies, so refuse one here rather than post an uncounted run.
+    if body.len() > RUN_COMMENT_MAX_BODY {
+        bail!(
+            "run comment is {} bytes, over the {RUN_COMMENT_MAX_BODY}-byte limit",
+            body.len()
+        );
+    }
+    Ok(body)
 }
 
 /// Parse run comments from the digest issue's comments JSON (one array, or several arrays back
@@ -2723,9 +2732,12 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
         let mut bad_ts = e.clone();
         bad_ts.ts = "yesterday".into();
         assert!(run_comment(&bad_ts).is_err());
-        let mut opened = e;
+        let mut opened = e.clone();
         opened.outcome = Outcome::PrOpened;
         assert!(run_comment(&opened).is_err());
+        let mut huge = e;
+        huge.task = "t".repeat(RUN_COMMENT_MAX_BODY / 2);
+        assert!(run_comment(&huge).is_err());
     }
 
     #[test]

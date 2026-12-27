@@ -163,12 +163,13 @@ default branch.
    entry onto `main`, so it posts **one** comment on the digest issue (#15) instead of pushing:
    ```
    minbit run-comment --task heartbeat --outcome done --summary "Heartbeat idle: <why>" \
-     --session <session URL> --model <model id> --usage-estimate low > run-comment.md
+     --session <session URL> --model <model id> --usage-estimate <level> > run-comment.md
    scripts/post-run-comment.sh <session URL> run-comment.md
    ```
    If the post script fails, do not retry by hand; say so in the final summary.
    Use `--outcome skipped` / `rate-limited` (and the task id instead of `heartbeat` when a task
-   run was stopped) as the case says. At most one run comment per run; a run that commits a ledger
+   run was stopped) as the case says. `<level>` is `low` for an idle or skipped run; for
+   `rate-limited`, the level of the work done before the limit (CLAUDE.md §2 step 6). At most one run comment per run; a run that commits a ledger
    entry on a PR branch posts none.
 
 8. **Finish** with a 3-line summary: what you did, PR link(s), what's next.
