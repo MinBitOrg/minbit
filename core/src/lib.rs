@@ -525,6 +525,126 @@ pub fn parse_merged_prs(json: &str) -> Result<Vec<MergedPr>> {
     Ok(prs)
 }
 
+// ---------- run comments (MB-090) ----------
+
+/// Opening of the machine-readable line in a run comment on the digest issue
+/// (`docs/run-comments.md`). The line is `<!-- minbit-run {ledger entry JSON} -->`.
+pub const RUN_COMMENT_MARKER: &str = "<!-- minbit-run ";
+
+/// Author associations whose run comments are counted. Anyone can comment on a public issue,
+/// so comments by other accounts are ignored.
+const RUN_COMMENT_AUTHORS: [&str; 3] = ["OWNER", "MEMBER", "COLLABORATOR"];
+
+/// The fields of a GitHub issue comment that run comments use.
+#[derive(Debug, Clone, Deserialize)]
+struct IssueComment {
+    #[serde(default)]
+    body: Option<String>,
+    #[serde(default)]
+    author_association: Option<String>,
+}
+
+/// Runs read from digest-issue comments by [`parse_run_comments`].
+#[derive(Debug, Clone, Default)]
+pub struct RunComments {
+    /// One ledger entry per run id (`session`), first comment kept.
+    pub entries: Vec<LedgerEntry>,
+    /// Comments with the marker that were not counted: other author, invalid entry, no run id,
+    /// unparsable `ts`.
+    pub ignored: usize,
+    /// Repeated comments for a run id already read (a retried post).
+    pub duplicates: usize,
+}
+
+/// Render the body of a run comment for `entry`: the machine-readable line, then one line for
+/// people. Refuses an entry without a run id (`session`) or that fails [`LedgerEntry::validate`].
+/// `<` and `>` are escaped inside the JSON so a summary cannot close the HTML comment early.
+pub fn run_comment(entry: &LedgerEntry) -> Result<String> {
+    entry.validate()?;
+    if entry.session.as_deref().is_none_or(|s| s.trim().is_empty()) {
+        bail!("a run comment needs the run id (--session)");
+    }
+    DateTime::parse_from_rfc3339(&entry.ts)
+        .with_context(|| format!("ts {:?} is not RFC 3339", entry.ts))?;
+    // In serialized JSON, `<` and `>` can only occur inside strings, where `\u003c`/`\u003e`
+    // are equivalent escapes.
+    let json = serde_json::to_string(entry)
+        .context("serializing the run entry")?
+        .replace('<', "\\u003c")
+        .replace('>', "\\u003e");
+    let outcome = serde_json::to_value(entry.outcome).unwrap_or_default();
+    Ok(format!(
+        "{RUN_COMMENT_MARKER}{json} -->\nRun `{}` · {} · {}\n",
+        entry.task,
+        outcome.as_str().unwrap_or("?"),
+        entry.summary
+    ))
+}
+
+/// Parse run comments from the digest issue's comments JSON (one array, or several arrays back
+/// to back, as `scripts/run-comments.sh` prints them). Comments without the marker are skipped
+/// silently; marked ones that do not qualify are counted in [`RunComments::ignored`]. Entries
+/// are deduplicated by run id (`session`).
+pub fn parse_run_comments(json: &str) -> Result<RunComments> {
+    let mut comments = Vec::new();
+    let mut pages = 0;
+    for page in serde_json::Deserializer::from_str(json).into_iter::<Vec<IssueComment>>() {
+        comments.extend(page.context("parsing issue-comment JSON (expected arrays of comments)")?);
+        pages += 1;
+    }
+    // An empty file would otherwise read as "no runs without a PR".
+    anyhow::ensure!(
+        pages > 0,
+        "issue-comment JSON is empty (expected at least one array)"
+    );
+    let mut out = RunComments::default();
+    let mut seen = HashSet::new();
+    for c in comments {
+        let Some(body) = c.body.as_deref() else {
+            continue;
+        };
+        let Some(start) = body.find(RUN_COMMENT_MARKER) else {
+            continue;
+        };
+        let trusted = c
+            .author_association
+            .as_deref()
+            .is_some_and(|a| RUN_COMMENT_AUTHORS.contains(&a));
+        let rest = &body[start + RUN_COMMENT_MARKER.len()..];
+        let entry = rest
+            .find("-->")
+            .and_then(|end| serde_json::from_str::<LedgerEntry>(rest[..end].trim()).ok())
+            .filter(|e| e.validate().is_ok())
+            .filter(|e| DateTime::parse_from_rfc3339(&e.ts).is_ok())
+            .filter(|e| e.session.as_deref().is_some_and(|s| !s.trim().is_empty()));
+        match entry {
+            Some(e) if trusted => {
+                let id = e.session.clone().unwrap_or_default();
+                if seen.insert(id) {
+                    out.entries.push(e);
+                } else {
+                    out.duplicates += 1;
+                }
+            }
+            _ => out.ignored += 1,
+        }
+    }
+    Ok(out)
+}
+
+/// Add run-comment entries to the ledger, skipping a run whose id is already the `session` of
+/// a ledger entry (the ledger wins, so a run counted both ways is counted once). Returns the
+/// number of runs added; they go after the ledger entries (every reader filters by `ts`).
+pub fn merge_run_entries(ledger: &mut Vec<LedgerEntry>, runs: Vec<LedgerEntry>) -> usize {
+    let known: HashSet<String> = ledger.iter().filter_map(|e| e.session.clone()).collect();
+    let before = ledger.len();
+    ledger.extend(
+        runs.into_iter()
+            .filter(|r| r.session.as_ref().is_some_and(|s| !known.contains(s))),
+    );
+    ledger.len() - before
+}
+
 /// One task status change made by [`State::reconcile`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reconciled {
@@ -2539,6 +2659,167 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
         assert!(md.contains(&format!("{flag}\n")), "{md}");
         let md = s.digest(&ledger, since, now, None);
         assert!(md.contains(&format!("{flag}\n")), "{md}");
+    }
+
+    fn run_entry(ts: &str, run: &str, outcome: Outcome, summary: &str) -> LedgerEntry {
+        LedgerEntry {
+            ts: ts.into(),
+            task: "heartbeat".into(),
+            session: Some(run.into()),
+            outcome,
+            summary: summary.into(),
+            pr: None,
+            model: Some("claude-opus-5-5".into()),
+            usage_estimate: Some(UsageEstimate::Low),
+        }
+    }
+
+    /// Issue-comment JSON (one array) for `(body, author_association)` pairs.
+    fn comments_json(comments: &[(String, &str)]) -> String {
+        let v: Vec<serde_json::Value> = comments
+            .iter()
+            .map(|(b, a)| serde_json::json!({"body": b, "author_association": a, "id": 1}))
+            .collect();
+        serde_json::to_string(&v).unwrap()
+    }
+
+    #[test]
+    fn run_comment_round_trips_and_escapes_the_html_comment() {
+        let e = run_entry(
+            "2026-12-27T15:20:00+01:00",
+            "https://claude.ai/code/session_A",
+            Outcome::Done,
+            "idle --> nothing <b>to</b> do",
+        );
+        let body = run_comment(&e).unwrap();
+        let first = body.lines().next().unwrap();
+        assert!(first.starts_with(RUN_COMMENT_MARKER), "{body}");
+        // The only `-->` on the line is the one closing the comment.
+        assert_eq!(first.matches("-->").count(), 1, "{body}");
+        assert!(first.ends_with(" -->"), "{body}");
+        assert!(
+            body.contains("Run `heartbeat` · done · idle --> nothing"),
+            "{body}"
+        );
+        let parsed = parse_run_comments(&comments_json(&[(body, "OWNER")])).unwrap();
+        assert_eq!(parsed.entries.len(), 1);
+        assert_eq!(parsed.entries[0].summary, e.summary);
+        assert_eq!(parsed.entries[0].session, e.session);
+
+        let mut no_id = e.clone();
+        no_id.session = None;
+        assert!(run_comment(&no_id).is_err());
+        let mut bad_ts = e;
+        bad_ts.ts = "yesterday".into();
+        assert!(run_comment(&bad_ts).is_err());
+    }
+
+    #[test]
+    fn parse_run_comments_filters_and_deduplicates() {
+        let a = run_entry(
+            "2026-12-27T10:00:00+00:00",
+            "run-a",
+            Outcome::Skipped,
+            "paused",
+        );
+        let b = run_entry(
+            "2026-12-27T12:00:00+00:00",
+            "run-b",
+            Outcome::RateLimited,
+            "limit",
+        );
+        let c = run_entry("2026-12-27T13:00:00+00:00", "run-c", Outcome::Done, "idle");
+        let ca = run_comment(&a).unwrap();
+        let page1 = comments_json(&[
+            ("just a human note".into(), "OWNER"), // no marker: skipped silently
+            (ca.clone(), "OWNER"),
+            (ca, "OWNER"),                      // retried post: counted once
+            (run_comment(&c).unwrap(), "NONE"), // stranger: ignored
+            (format!("{RUN_COMMENT_MARKER}{{not json}} -->"), "MEMBER"), // invalid: ignored
+            (format!("{RUN_COMMENT_MARKER}{{\"ts\":\"x\"}}"), "OWNER"), // unclosed: ignored
+        ]);
+        let page2 = comments_json(&[(run_comment(&b).unwrap(), "COLLABORATOR")]);
+        let parsed = parse_run_comments(&format!("{page1}\n{page2}")).unwrap();
+        let ids: Vec<_> = parsed
+            .entries
+            .iter()
+            .map(|e| e.session.as_deref().unwrap())
+            .collect();
+        assert_eq!(ids, ["run-a", "run-b"]);
+        assert_eq!(parsed.duplicates, 1);
+        assert_eq!(parsed.ignored, 3);
+
+        assert!(parse_run_comments("").is_err());
+        assert!(parse_run_comments("{}").is_err());
+        let empty = parse_run_comments("[]").unwrap();
+        assert!(empty.entries.is_empty() && empty.ignored == 0 && empty.duplicates == 0);
+    }
+
+    #[test]
+    fn merge_run_entries_skips_runs_already_in_the_ledger() {
+        let mut ledger = vec![run_entry(
+            "2026-12-27T09:00:00+00:00",
+            "run-a",
+            Outcome::PrOpened,
+            "opened a PR",
+        )];
+        ledger.push(LedgerEntry {
+            session: None,
+            ..run_entry("2026-12-27T09:30:00+00:00", "", Outcome::Done, "old style")
+        });
+        let runs = vec![
+            run_entry("2026-12-27T09:00:00+00:00", "run-a", Outcome::Done, "dup"),
+            run_entry(
+                "2026-12-27T11:00:00+00:00",
+                "run-b",
+                Outcome::Skipped,
+                "paused",
+            ),
+        ];
+        assert_eq!(merge_run_entries(&mut ledger, runs), 1);
+        assert_eq!(ledger.len(), 3);
+        assert_eq!(ledger[2].session.as_deref(), Some("run-b"));
+    }
+
+    #[test]
+    fn run_comments_count_towards_usage_and_the_upgrade_trigger() {
+        let (_tmp, s) = fixture();
+        let now = DateTime::parse_from_rfc3339("2026-12-27T12:00:00+00:00").unwrap();
+        let since = DateTime::parse_from_rfc3339("2026-12-20T12:00:00+00:00").unwrap();
+        // 3 rate_limited runs pushed a ledger entry (they also opened a PR), 3 opened none.
+        let mut ledger: Vec<LedgerEntry> = (1..=3)
+            .map(|i| {
+                run_entry(
+                    &format!("2026-12-2{i}T10:00:00+00:00"),
+                    &format!("pushed-{i}"),
+                    Outcome::RateLimited,
+                    "limit",
+                )
+            })
+            .collect();
+        assert_eq!(upgrade_trigger_flag(&ledger, now), None);
+        let bodies: Vec<(String, &str)> = (4..=6)
+            .map(|i| {
+                let e = run_entry(
+                    &format!("2026-12-2{i}T10:00:00+00:00"),
+                    &format!("comment-{i}"),
+                    Outcome::RateLimited,
+                    "limit",
+                );
+                (run_comment(&e).unwrap(), "OWNER")
+            })
+            .collect();
+        let runs = parse_run_comments(&comments_json(&bodies)).unwrap();
+        // 3 + 3 = 6 > 5: the trigger fires only once the comments are counted.
+        assert_eq!(merge_run_entries(&mut ledger, runs.entries.clone()), 3);
+        assert_eq!(rate_limited_last_7_days(&ledger, now), 6);
+        assert!(upgrade_trigger_flag(&ledger, now).is_some());
+        let md = s.usage_summary(&ledger, since, now);
+        assert!(md.contains("- runs: 6 ·"), "{md}");
+        assert!(md.contains("may be met: 6 rate_limited"), "{md}");
+        // Counting the same comments again (a re-fetched page) changes nothing.
+        assert_eq!(merge_run_entries(&mut ledger, runs.entries), 0);
+        assert_eq!(rate_limited_last_7_days(&ledger, now), 6);
     }
 
     #[test]

@@ -1,20 +1,10 @@
-# From docs/reviews/2026-12-27-live-dod.md item 4 [warn] and its suggested follow-up (also
-# genesis review follow-up 2): idle, skipped and rate-limited runs open no PR, so their ledger
-# entry never reaches main and `minbit usage` / the ADR-0016 upgrade trigger under-count.
-# Least-regret scope (planner): the run posts one machine-readable comment on the digest issue
-# (#15, own repo) instead of pushing; `minbit usage` and `minbit digest` take those comments as an
-# optional input file (like `digest --merged`) and count them with the ledger. Each comment carries
-# a stable run id (the session id); a run posts at most once per id and readers dedupe by it, so a
-# retried post is counted once. Write the comment
-# format in docs/ and the steps in genesis/heartbeat-prompt.md. The scheduled task's own prompt
-# (step 7, "idle runs push nothing") is the maintainer's: say in the PR what it should add.
-# New persisted format, hence needs-human:schema.
 id: MB-090
 title: 'Usage: count runs that open no PR (idle, skipped, rate_limited) from one machine-readable comment per run on the digest issue, read by minbit usage/digest via an optional --runs file and deduplicated by a stable run id, so the ADR-0016 upgrade trigger does not under-count; tests for counting, deduplication and the threshold'
 role: builder
-status: queued
+status: in_progress
 priority: 2
 milestone: live
 depends_on: []
 labels:
 - needs-human:schema
+claimed_by: https://claude.ai/code/session_01HiwMvnvnU3o5ynd6dqGkyi
