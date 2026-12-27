@@ -26,7 +26,8 @@ Run `heartbeat` · done · Heartbeat idle: nothing to integrate, WIP limit reach
   comment early. `minbit run-comment` does this; do not write the line by hand.
 - Task: `heartbeat` for an idle run; the task id when a task run was stopped (e.g. `rate_limited`
   while working on MB-NNN). Outcomes are the ledger's (`done` for an idle run, `skipped`,
-  `rate_limited`, `blocked`, …).
+  `rate_limited`, `blocked`, …); on the command line they are spelled `--outcome done`,
+  `skipped`, `rate-limited`, `blocked`.
 
 ## Writing (one comment per run)
 

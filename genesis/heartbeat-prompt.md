@@ -167,7 +167,7 @@ default branch.
    scripts/run-comments.sh "$(date -u -d '1 day ago' +%FT%TZ)" | grep -qF "<session URL>" \
      || gh api -X POST repos/MinBitOrg/minbit/issues/15/comments -F body=@run-comment.md
    ```
-   Use `--outcome skipped` / `rate_limited` (and the task id instead of `heartbeat` when a task
+   Use `--outcome skipped` / `rate-limited` (and the task id instead of `heartbeat` when a task
    run was stopped) as the case says. At most one run comment per run; a run that commits a ledger
    entry on a PR branch posts none.
 
