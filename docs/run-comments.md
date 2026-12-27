@@ -37,9 +37,9 @@ minbit run-comment --task heartbeat --outcome done --summary "Heartbeat idle: â€
 scripts/post-run-comment.sh "$SESSION_URL" run-comment.md
 ```
 
-`post-run-comment.sh` posts at most once per run id: it skips the post only when a trusted
-comment already holds a run-comment marker with this session, and if the lookup fails it posts
-nothing and exits non-zero. Two overlapping attempts can still both post; readers count one.
+`post-run-comment.sh` posts at most once per run id: it skips the post only when
+`minbit run-posted` finds a comment for this session that `usage`/`digest --runs` would count
+(the same parser and checks), and if the lookup fails it posts nothing and exits non-zero. Two overlapping attempts can still both post; readers count one.
 `minbit run-comment` refuses `pr_opened`: a run that opened a PR is not a run comment.
 
 A run that opens a PR records its ledger entry on its branch as before and posts **no** run

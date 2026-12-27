@@ -108,6 +108,15 @@ enum Cmd {
         #[arg(long, value_enum)]
         usage_estimate: Option<UsageArg>,
     },
+    /// Exit 0 if the comments JSON (from `scripts/run-comments.sh`) holds a run comment for
+    /// SESSION that `usage`/`digest --runs` would count, 3 if not, 1 on error (used by
+    /// `scripts/post-run-comment.sh`, so posting and reading share one validation)
+    RunPosted {
+        #[arg(long)]
+        runs: PathBuf,
+        #[arg(long)]
+        session: String,
+    },
     /// Summarise usage from the ledger (default: the last 7 days)
     Usage {
         /// Only ledger entries at or after this RFC 3339 time (overrides --days)
@@ -423,6 +432,21 @@ fn main() -> Result<()> {
             };
             print!("{}", run_comment(&entry)?);
         }
+        Cmd::RunPosted { runs, session } => {
+            let json =
+                fs::read_to_string(&runs).with_context(|| format!("reading {}", runs.display()))?;
+            let parsed =
+                parse_run_comments(&json).with_context(|| format!("in {}", runs.display()))?;
+            if parsed
+                .entries
+                .iter()
+                .any(|e| e.session.as_deref() == Some(session.as_str()))
+            {
+                println!("run comment for {session} already posted");
+            } else {
+                std::process::exit(3);
+            }
+        }
         Cmd::Digest {
             since,
             merged,
@@ -563,7 +587,7 @@ fn main() -> Result<()> {
                 for p in &problems {
                     eprintln!("✗ {p}");
                 }
-                std::process::exit(1);
+                std::process::exit(3);
             }
         }
     }
