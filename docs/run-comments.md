@@ -34,10 +34,13 @@ Run `heartbeat` · done · Heartbeat idle: nothing to integrate, WIP limit reach
 ```bash
 minbit run-comment --task heartbeat --outcome done --summary "Heartbeat idle: …" \
   --session "$SESSION_URL" --model <model id> --usage-estimate low > run-comment.md
-# post at most once per run id: skip if a comment with this session already exists
-scripts/run-comments.sh "$(date -u -d '1 day ago' +%FT%TZ)" | grep -qF "$SESSION_URL" \
-  || gh api -X POST repos/MinBitOrg/minbit/issues/15/comments -F body=@run-comment.md
+scripts/post-run-comment.sh "$SESSION_URL" run-comment.md
 ```
+
+`post-run-comment.sh` posts at most once per run id: it skips the post only when a trusted
+comment already holds a run-comment marker with this session, and if the lookup fails it posts
+nothing and exits non-zero. Two overlapping attempts can still both post; readers count one.
+`minbit run-comment` refuses `pr_opened`: a run that opened a PR is not a run comment.
 
 A run that opens a PR records its ledger entry on its branch as before and posts **no** run
 comment. If both happen anyway, the ledger wins (below).
@@ -45,7 +48,7 @@ comment. If both happen anyway, the ledger wins (below).
 ## Reading
 
 ```bash
-scripts/run-comments.sh <since> > runs.json      # comments updated since <since>, every page
+scripts/run-comments.sh <since> > runs.json      # #15's comments updated since <since>, every page
 minbit usage --runs runs.json                    # last 7 days, ledger + run comments
 minbit digest --since <last digest> --runs runs.json [--merged merged.json]
 ```
@@ -55,11 +58,14 @@ Readers count a comment only when:
 - it contains the marker `<!-- minbit-run ` followed by a valid ledger entry and `-->`;
 - its author is the repository's `OWNER`, a `MEMBER` or a `COLLABORATOR` (anyone can comment on a
   public issue);
-- the entry has a non-empty `session` and an RFC 3339 `ts`.
+- the entry has a non-empty `session`, an RFC 3339 `ts` and an outcome other than `pr_opened`;
+- the comment body is at most 16 KiB. `scripts/run-comments.sh` reads only issue #15 of this
+  repository and refuses more than 2,000 comments in the window, so a flood fails loudly.
 
 Deduplication is by run id: a retried post is counted once, and a run whose id is already the
 `session` of a ledger entry is not counted again. `minbit` prints on stderr how many comments were
 added, already in the ledger, duplicate or ignored.
 
-The upgrade-trigger window is 7 days, so fetch comments from at least 7 days back
-(`scripts/run-comments.sh "$(date -u -d '7 days ago' +%FT%TZ)"`).
+The upgrade-trigger window is 7 days, so fetch comments from **the earlier** of 7 days ago and the
+last digest time. A run's own comment is posted at its end (after its digest), so it shows in the
+next digest, like a ledger entry that reaches `main` later.

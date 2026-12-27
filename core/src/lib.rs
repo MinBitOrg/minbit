@@ -531,6 +531,10 @@ pub fn parse_merged_prs(json: &str) -> Result<Vec<MergedPr>> {
 /// (`docs/run-comments.md`). The line is `<!-- minbit-run {ledger entry JSON} -->`.
 pub const RUN_COMMENT_MARKER: &str = "<!-- minbit-run ";
 
+/// Largest run-comment body read; longer bodies are ignored (a comment flood must not exhaust
+/// the reader).
+pub const RUN_COMMENT_MAX_BODY: usize = 16 * 1024;
+
 /// Author associations whose run comments are counted. Anyone can comment on a public issue,
 /// so comments by other accounts are ignored.
 const RUN_COMMENT_AUTHORS: [&str; 3] = ["OWNER", "MEMBER", "COLLABORATOR"];
@@ -561,6 +565,11 @@ pub struct RunComments {
 /// `<` and `>` are escaped inside the JSON so a summary cannot close the HTML comment early.
 pub fn run_comment(entry: &LedgerEntry) -> Result<String> {
     entry.validate()?;
+    if entry.outcome == Outcome::PrOpened {
+        bail!(
+            "a run that opened a PR records its ledger entry on the PR branch, not a run comment"
+        );
+    }
     if entry.session.as_deref().is_none_or(|s| s.trim().is_empty()) {
         bail!("a run comment needs the run id (--session)");
     }
@@ -583,7 +592,8 @@ pub fn run_comment(entry: &LedgerEntry) -> Result<String> {
 
 /// Parse run comments from the digest issue's comments JSON (one array, or several arrays back
 /// to back, as `scripts/run-comments.sh` prints them). Comments without the marker are skipped
-/// silently; marked ones that do not qualify are counted in [`RunComments::ignored`]. Entries
+/// silently; marked ones that do not qualify (other author, body over [`RUN_COMMENT_MAX_BODY`],
+/// invalid entry, `pr_opened`) are counted in [`RunComments::ignored`]. Entries
 /// are deduplicated by run id (`session`).
 pub fn parse_run_comments(json: &str) -> Result<RunComments> {
     let mut comments = Vec::new();
@@ -606,6 +616,10 @@ pub fn parse_run_comments(json: &str) -> Result<RunComments> {
         let Some(start) = body.find(RUN_COMMENT_MARKER) else {
             continue;
         };
+        if body.len() > RUN_COMMENT_MAX_BODY {
+            out.ignored += 1;
+            continue;
+        }
         let trusted = c
             .author_association
             .as_deref()
@@ -615,6 +629,7 @@ pub fn parse_run_comments(json: &str) -> Result<RunComments> {
             .find("-->")
             .and_then(|end| serde_json::from_str::<LedgerEntry>(rest[..end].trim()).ok())
             .filter(|e| e.validate().is_ok())
+            .filter(|e| e.outcome != Outcome::PrOpened)
             .filter(|e| DateTime::parse_from_rfc3339(&e.ts).is_ok())
             .filter(|e| e.session.as_deref().is_some_and(|s| !s.trim().is_empty()));
         match entry {
@@ -1494,13 +1509,9 @@ impl State {
         let count = |o: Outcome| recent.iter().filter(|e| e.outcome == o).count();
         let b = &self.workspace.budget;
         let mut usage = vec![format!(
-            "- {} ledger {} since {} · plan `{}`, max {} runs/day",
+            "- {} {} recorded since {} · plan `{}`, max {} runs/day",
             recent.len(),
-            if recent.len() == 1 {
-                "entry"
-            } else {
-                "entries"
-            },
+            if recent.len() == 1 { "run" } else { "runs" },
             since.format("%Y-%m-%d %H:%M %:z"),
             b.plan,
             b.max_runs_per_day
@@ -2709,9 +2720,12 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
         let mut no_id = e.clone();
         no_id.session = None;
         assert!(run_comment(&no_id).is_err());
-        let mut bad_ts = e;
+        let mut bad_ts = e.clone();
         bad_ts.ts = "yesterday".into();
         assert!(run_comment(&bad_ts).is_err());
+        let mut opened = e;
+        opened.outcome = Outcome::PrOpened;
+        assert!(run_comment(&opened).is_err());
     }
 
     #[test]
@@ -2730,6 +2744,10 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
         );
         let c = run_entry("2026-12-27T13:00:00+00:00", "run-c", Outcome::Done, "idle");
         let ca = run_comment(&a).unwrap();
+        // Hand-written: run_comment refuses pr_opened.
+        let pr_opened = ca
+            .replace("\"skipped\"", "\"pr_opened\"")
+            .replace("run-a", "run-pr");
         let page1 = comments_json(&[
             ("just a human note".into(), "OWNER"), // no marker: skipped silently
             (ca.clone(), "OWNER"),
@@ -2737,6 +2755,15 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
             (run_comment(&c).unwrap(), "NONE"), // stranger: ignored
             (format!("{RUN_COMMENT_MARKER}{{not json}} -->"), "MEMBER"), // invalid: ignored
             (format!("{RUN_COMMENT_MARKER}{{\"ts\":\"x\"}}"), "OWNER"), // unclosed: ignored
+            (pr_opened, "OWNER"),               // a PR run: ignored
+            (
+                format!(
+                    "{}{}",
+                    run_comment(&c).unwrap(),
+                    "x".repeat(RUN_COMMENT_MAX_BODY)
+                ),
+                "OWNER",
+            ), // too big
         ]);
         let page2 = comments_json(&[(run_comment(&b).unwrap(), "COLLABORATOR")]);
         let parsed = parse_run_comments(&format!("{page1}\n{page2}")).unwrap();
@@ -2747,7 +2774,7 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
             .collect();
         assert_eq!(ids, ["run-a", "run-b"]);
         assert_eq!(parsed.duplicates, 1);
-        assert_eq!(parsed.ignored, 3);
+        assert_eq!(parsed.ignored, 5);
 
         assert!(parse_run_comments("").is_err());
         assert!(parse_run_comments("{}").is_err());
@@ -2871,7 +2898,7 @@ guardrails: { auto_merge: true, releases_allowed: false, escalation_labels: ["ne
             "{md}"
         );
         assert!(md.contains("### 🔨 In progress\n- _none_"), "{md}");
-        assert!(md.contains("2 ledger entries since"), "{md}");
+        assert!(md.contains("- 2 runs recorded since"), "{md}");
         assert!(md.contains("rate_limited: 1"), "{md}");
     }
 

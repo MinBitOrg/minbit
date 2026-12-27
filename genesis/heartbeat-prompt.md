@@ -147,8 +147,8 @@ default branch.
    - **Merged since last digest**
    - **In progress**
    - **Usage notes** — from `minbit usage --runs runs.json` (last 7 days: runs per outcome, model,
-     usage estimate; `runs.json` from `scripts/run-comments.sh "$(date -u -d '7 days ago' +%FT%TZ)"`,
-     so runs that opened no PR count too).
+     usage estimate; `runs.json` from `scripts/run-comments.sh <since>`, `<since>` the earlier of
+     7 days ago and the last digest time, so runs that opened no PR count too).
      If it prints "upgrade trigger may be met" (more than 5 `rate_limited` runs in 7 days,
      ADR-0016; the count includes non-heartbeat sessions), copy that line and also list it under
      *Needs you*.
@@ -164,9 +164,9 @@ default branch.
    ```
    minbit run-comment --task heartbeat --outcome done --summary "Heartbeat idle: <why>" \
      --session <session URL> --model <model id> --usage-estimate low > run-comment.md
-   scripts/run-comments.sh "$(date -u -d '1 day ago' +%FT%TZ)" | grep -qF "<session URL>" \
-     || gh api -X POST repos/MinBitOrg/minbit/issues/15/comments -F body=@run-comment.md
+   scripts/post-run-comment.sh <session URL> run-comment.md
    ```
+   If the post script fails, do not retry by hand; say so in the final summary.
    Use `--outcome skipped` / `rate-limited` (and the task id instead of `heartbeat` when a task
    run was stopped) as the case says. At most one run comment per run; a run that commits a ledger
    entry on a PR branch posts none.
