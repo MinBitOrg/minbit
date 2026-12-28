@@ -1,0 +1,1 @@
+{"ts":"2026-12-13T15:23:10+01:00","task":"MB-041","outcome":"pr_opened","summary":"PR #141: auto-merge uses MinBit App token when MINBIT_APP_ID is set; setup guide docs/github-app.md; MB-063 queued for agent-session identity","model":"claude-opus-5-5","usage_estimate":"medium"}
