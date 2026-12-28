@@ -4,12 +4,33 @@
 # auto-merge until a heartbeat reruns `decide`. Hypothesis only: the cause is in the workflow file
 # (trigger, permissions or job-level concurrency), not in the reviewers. Diagnose first and write
 # the cause in the PR body; if it is a repository setting or ruleset, stop and report (maintainer-only).
+#
+# Blocked 16 Dec (heartbeat). Validated: all 301 `check_run` runs since the trigger was added in
+# 8789a26 (MB-028, 8 Dec) ended in startup_failure, with 0 jobs created; every one has actor
+# maurobdata, head_branch main, no pull_requests. `pull_request_target` runs of the same file on
+# the same main commit succeed, so the file compiles. The startup error text is shown only in the
+# Actions web UI; the REST API does not return it and this environment cannot open the page or
+# read repo Actions settings. Unblock: maintainer pastes the error line from e.g.
+# https://github.com/MinBitOrg/minbit/actions/runs/49820964829 as a comment on PR #183. The
+# heartbeat that sees that comment (maintainer-decision step) sets this task to in_progress on the
+# PR #183 branch and does the fix there; the maintainer does not need to change the status.
+# Keep PR #183 open until then: heartbeats read maintainer comments on open PRs only, and
+# reconcile/next never move a blocked task. If #183 is merged or closed first, add the error text to
+# this note and run `minbit set-status MB-076 queued` (or ask a session to) on a new PR.
+#
+# Cause found 27 Dec (maintainer pasted it on #183): "Event 'check_run' is not allowed to trigger
+# Actions workflows. Workflow file: '.github/workflows/automerge.yml'". GitHub refuses the event
+# itself, so no change inside the workflow's jobs, permissions or concurrency can fix it. GitHub's
+# docs still list check_run as a trigger, so it is probably a repo/org Actions policy (hypothesis).
+# Waiting for the maintainer to pick (a) allow it in settings, (b) drop the trigger, or
+# (c) replace it with a schedule trigger, in the "Decision needed" comment on #183.
 id: MB-076
 title: 'Automerge: find and fix why automerge.yml runs started by check_run end in startup_failure, so a late AI review re-arms auto-merge without a heartbeat; record the cause in the PR'
 role: builder
-status: queued
+status: blocked
 priority: 2
 milestone: live
 depends_on: []
 labels:
 - needs-human:security
+claimed_by: https://claude.ai/code/session_01HiwMvqK2zQkiUYirhEAVha
