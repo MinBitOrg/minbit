@@ -5,6 +5,7 @@ status: queued
 priority: 3
 milestone: live
 depends_on: []
-labels: []
+labels:
+- needs-human:release
 adrs:
 - ADR-0018
