@@ -1,0 +1,11 @@
+id: MB-093
+title: 'site: "Glass box" principle says every run leaves a PR and a ledger entry; no-PR runs post a digest-issue run comment instead (step 8, docs/run-comments.md). README principle 4 says the same'
+role: builder
+status: queued
+priority: 3
+milestone: live
+depends_on: []
+labels:
+- needs-human:release
+adrs:
+- ADR-0018
