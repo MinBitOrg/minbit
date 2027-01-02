@@ -1,5 +1,5 @@
 id: MB-093
-title: 'site: the "Glass box" principle says every run leaves a pull request and a ledger entry; step 8 on the same page says runs with no pull request of their own post a digest-issue run comment instead (docs/run-comments.md). README.md principle 4 has the same wording'
+title: 'site: "Glass box" principle says every run leaves a PR and a ledger entry; no-PR runs post a digest-issue run comment instead (step 8, docs/run-comments.md). README principle 4 says the same'
 role: builder
 status: queued
 priority: 3

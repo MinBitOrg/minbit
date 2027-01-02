@@ -1,7 +1,12 @@
+# Weekly site audit 2 Jan 2027. Validated: the heartbeat schedule is `19 9 * * *` (Europe/Rome,
+# i.e. 09:19 Brussels) since 29 Dec, while state/workspace.yaml says heartbeat_interval_hours: 2,
+# max_runs_per_day: 8, and the site cites it (step 1, "scheduled heartbeat" row).
+# Blocked until the maintainer confirms the cadence (asked in digest #15). Then: set it back to
+# queued, update state/workspace.yaml first, then the page.
 id: MB-094
-title: 'site: step 1 says "one run every 2 hours, at most 8 a day" and the "scheduled heartbeat" row "runs every 2 hours since 22 November"; the heartbeat schedule has run once a day at 09:19 Brussels since 29 December, and state/workspace.yaml (the cited source) still says 2h / 8 a day. Update workspace.yaml first once the maintainer confirms the cadence'
+title: 'site: heartbeat cadence says every 2h / 8 a day, but runs daily at 09:19 since 29 Dec; after maintainer confirms, update state/workspace.yaml first, then the page'
 role: builder
-status: queued
+status: blocked
 priority: 3
 milestone: live
 depends_on: []
